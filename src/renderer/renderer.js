@@ -37,11 +37,18 @@ let windowPosition = 'bottom-right';
 let pinned = false;
 let settingsOpen = false;
 let recordingHotkey = false;
+let animating = false;
+let searchOpen = false;
 let saveTimer = null;
 let toastTimer = null;
+let searchTimer = null;
 
 // ── DOM refs ─────────────────────────────
 
+const searchBar = document.getElementById('search-bar');
+const searchInput = document.getElementById('search-input');
+const searchResults = document.getElementById('search-results');
+const editorViewport = document.getElementById('editor-viewport');
 const editor = document.getElementById('editor');
 const deleteBtn = document.getElementById('delete-btn');
 const themeBtn = document.getElementById('theme-btn');
@@ -181,6 +188,131 @@ function applyFontSizeFromSlider(val) {
   settingsApi.set('font_size', val);
 }
 
+// ── Search ───────────────────────────────
+
+function openSearch() {
+  searchOpen = true;
+  searchInput.value = '';
+  searchResults.innerHTML = '';
+  searchBar.classList.add('visible');
+  searchInput.focus();
+}
+
+function closeSearch() {
+  searchOpen = false;
+  searchBar.classList.remove('visible');
+  searchInput.value = '';
+  searchResults.innerHTML = '';
+  focusEditor();
+}
+
+function runSearch(query) {
+  searchResults.innerHTML = '';
+  if (!query || query.length < 1) return;
+
+  const lower = query.toLowerCase();
+  const results = [];
+
+  for (let i = 0; i < notes.length; i++) {
+    const content = notes[i].content;
+    const lowerContent = content.toLowerCase();
+    let pos = 0;
+
+    while ((pos = lowerContent.indexOf(lower, pos)) !== -1) {
+      const matchText = content.substring(pos, pos + query.length);
+      const ctx = extractContext(content, pos, query.length);
+      results.push({ noteIndex: i, matchText, ...ctx });
+      pos += query.length;
+      if (results.length >= 50) break;
+    }
+    if (results.length >= 50) break;
+  }
+
+  for (const r of results) {
+    const item = document.createElement('div');
+    item.className = 'search-result';
+
+    const badge = document.createElement('span');
+    badge.className = 'search-note-badge';
+    badge.textContent = r.noteIndex + 1;
+
+    const before = document.createElement('span');
+    before.className = 'search-context';
+    before.textContent = r.before ? r.before + ' ' : '';
+
+    const match = document.createElement('span');
+    match.className = 'search-match';
+    match.textContent = r.matchText;
+
+    const after = document.createElement('span');
+    after.className = 'search-context';
+    after.textContent = r.after ? ' ' + r.after : '';
+
+    item.append(badge, before, match, after);
+    item.addEventListener('click', () => navigateToResult(r));
+    searchResults.appendChild(item);
+  }
+}
+
+function extractContext(content, matchStart, matchLength) {
+  const raw = content.replace(/\n/g, ' ');
+  const bText = raw.substring(0, matchStart).trimEnd();
+  const aText = raw.substring(matchStart + matchLength).trimStart();
+
+  const bWords = bText.split(/\s+/).filter(Boolean);
+  const aWords = aText.split(/\s+/).filter(Boolean);
+
+  return {
+    before: bWords.slice(-2).join(' '),
+    after: aWords.slice(0, 2).join(' '),
+  };
+}
+
+function navigateToResult(result) {
+  const targetIndex = result.noteIndex;
+  closeSearch();
+
+  if (targetIndex !== currentIndex) {
+    clearTimeout(saveTimer);
+    saveCurrentNote();
+    currentIndex = targetIndex;
+    render();
+    saveLastActive();
+  }
+
+  highlightTextInEditor(result.matchText);
+}
+
+function highlightTextInEditor(text) {
+  const lowerText = text.toLowerCase();
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  let node;
+
+  while ((node = walker.nextNode())) {
+    const idx = node.textContent.toLowerCase().indexOf(lowerText);
+    if (idx === -1) continue;
+
+    const range = document.createRange();
+    range.setStart(node, idx);
+    range.setEnd(node, idx + text.length);
+
+    const mark = document.createElement('mark');
+    mark.className = 'search-highlight';
+    range.surroundContents(mark);
+    mark.scrollIntoView({ block: 'center' });
+
+    setTimeout(() => {
+      if (!mark.parentNode) return;
+      const parent = mark.parentNode;
+      while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+      parent.removeChild(mark);
+      parent.normalize();
+    }, 2000);
+
+    return;
+  }
+}
+
 // ── Rendering ────────────────────────────
 
 function render() {
@@ -190,8 +322,9 @@ function render() {
   updateIndicator();
 }
 
-function updateIndicator() {
-  indicator.textContent = `${currentIndex + 1} / ${notes.length}`;
+function updateIndicator(idx) {
+  const i = idx != null ? idx : currentIndex;
+  indicator.textContent = `${i + 1} / ${notes.length}`;
 }
 
 // ── Content ↔ HTML serialisation ─────────
@@ -364,6 +497,7 @@ async function deleteCurrentNote() {
 // ── Navigation ───────────────────────────
 
 async function navigate(direction) {
+  if (animating) return;
   const target = currentIndex + direction;
   if (target < 0 || target >= notes.length) return;
 
@@ -372,25 +506,69 @@ async function navigate(direction) {
   const current = notes[currentIndex];
   const content = htmlToContent();
 
+  let newIndex;
   if (content.trim() === '' && notes.length > 1) {
     await notesApi.delete(current.id);
     notes.splice(currentIndex, 1);
     showToast('empty note deleted');
 
     if (direction === -1) {
-      currentIndex = Math.max(0, currentIndex - 1);
+      newIndex = Math.max(0, currentIndex - 1);
     } else {
-      currentIndex = Math.min(currentIndex, notes.length - 1);
+      newIndex = Math.min(currentIndex, notes.length - 1);
     }
   } else {
     current.content = content;
     notesApi.updateContent(current.id, content);
-    currentIndex = target;
+    newIndex = target;
   }
 
-  render();
-  focusEditor();
-  saveLastActive();
+  const newNote = notes[newIndex];
+  const newHtml = contentToHtml(newNote.content);
+
+  updateIndicator(newIndex);
+
+  animateSlide(direction, newHtml, () => {
+    currentIndex = newIndex;
+    render();
+    focusEditor();
+    saveLastActive();
+  });
+}
+
+function animateSlide(direction, newHtml, onComplete) {
+  animating = true;
+
+  const incoming = document.createElement('div');
+  incoming.className = 'editor-incoming';
+  incoming.innerHTML = newHtml;
+
+  const enterFrom = direction === 1 ? '100%' : '-100%';
+  const exitTo = direction === 1 ? '-100%' : '100%';
+
+  incoming.style.transform = `translateX(${enterFrom})`;
+  editorViewport.appendChild(incoming);
+
+  // Force reflow so initial transform is applied before transition starts
+  incoming.offsetHeight;
+
+  editor.classList.add('sliding');
+  editor.style.transform = `translateX(${exitTo})`;
+  incoming.style.transform = 'translateX(0)';
+
+  let done = false;
+  function cleanup() {
+    if (done) return;
+    done = true;
+    editor.classList.remove('sliding');
+    editor.style.transform = '';
+    incoming.remove();
+    animating = false;
+    onComplete();
+  }
+
+  incoming.addEventListener('transitionend', cleanup, { once: true });
+  setTimeout(cleanup, 225);
 }
 
 // ── Toast ────────────────────────────────
@@ -430,6 +608,19 @@ function bindEvents() {
   fontSizeSlider.addEventListener('input', () => {
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value));
   });
+  searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => runSearch(searchInput.value), 80);
+  });
+
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSearch();
+    }
+  });
+
   editor.addEventListener('click', handleCheckboxClick);
 
   editor.addEventListener('input', () => {
@@ -468,6 +659,20 @@ function bindEvents() {
         e.preventDefault();
         closeSettings();
       }
+      return;
+    }
+
+    if (searchOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeSearch();
+      }
+      return;
+    }
+
+    if (e.ctrlKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      openSearch();
       return;
     }
 

@@ -102,13 +102,107 @@ html, body {
   transform: rotate(0deg);
 }
 
-/* ── Editor ────────────────────────────── */
+/* ── Search bar ────────────────────────── */
 
-#editor {
+#search-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  background: var(--bg);
+  border-bottom: 1px solid var(--text-dim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+#search-bar.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#search-input {
+  display: block;
+  width: 100%;
+  padding: 10px 48px 10px 16px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+}
+
+#search-input::placeholder {
+  color: var(--text-dim);
+}
+
+#search-results {
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+#search-results:empty {
+  display: none;
+}
+
+.search-result {
+  padding: 7px 16px;
+  cursor: pointer;
+  font-size: 12px;
+  border-top: 1px solid var(--grid-line);
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-result:hover {
+  background: var(--control-hover);
+}
+
+.search-note-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--control-hover);
+  border-radius: 3px;
+  padding: 1px 4px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.search-context {
+  color: var(--text-dim);
+}
+
+.search-match {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.search-highlight {
+  background: rgba(255, 200, 50, 0.25);
+  border-radius: 2px;
+}
+
+/* ── Editor viewport + carousel ────────── */
+
+#editor-viewport {
   flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+#editor,
+.editor-incoming {
+  position: absolute;
+  inset: 0;
   padding: 16px 52px 8px 20px;
   outline: none;
-  overflow-y: auto;
   overflow-x: hidden;
   word-wrap: break-word;
   overflow-wrap: break-word;
@@ -116,6 +210,7 @@ html, body {
   line-height: 1.6;
   font-weight: 500;
   caret-color: var(--text);
+  background-color: var(--bg);
   background-image: linear-gradient(
     to bottom,
     transparent calc(100% - 1px),
@@ -124,6 +219,22 @@ html, body {
   background-size: 100% 1lh;
   background-position-y: 16px;
   background-repeat: repeat;
+}
+
+#editor {
+  overflow-y: auto;
+}
+
+.editor-incoming {
+  overflow-y: hidden;
+}
+
+#editor.sliding {
+  transition: transform 175ms ease;
+}
+
+.editor-incoming {
+  transition: transform 175ms ease;
 }
 
 #editor::-webkit-scrollbar {
