@@ -99,6 +99,16 @@ app.whenReady().then(() => {
     return { pinned };
   });
 
+  ipcMain.handle('window:show', () => {
+    if (!mainWindow) { createWindow(); return; }
+    if (!mainWindow.isVisible()) {
+      const bounds = computeWindowBounds();
+      mainWindow.setBounds(bounds);
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
   ipcMain.handle('window:setOpacity', (_event, percent) => {
     if (mainWindow) mainWindow.setOpacity(Math.max(0.5, Math.min(1, percent / 100)));
   });
