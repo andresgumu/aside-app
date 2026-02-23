@@ -1,0 +1,19 @@
+{
+  "name": "aside",
+  "version": "0.1.0",
+  "description": "Lightweight, dynamic note dumping app for Windows 11",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "rebuild": "electron-rebuild"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "electron": "^34.2.0",
+    "uuid": "^11.1.0"
+  }
+}
