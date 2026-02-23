@@ -1,13 +1,24 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
   <title>Aside</title>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app">
+    <div id="controls">
+      <button id="delete-btn" title="Delete note"></button>
+      <button id="theme-btn" title="Toggle theme"></button>
+    </div>
+    <div id="editor" contenteditable="true" spellcheck="true"></div>
+    <div id="footer">
+      <span id="indicator"></span>
+    </div>
+    <div id="toast"></div>
+  </div>
   <script src="renderer.js"></script>
 </body>
 </html>

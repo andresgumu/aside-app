@@ -1,0 +1,190 @@
+@font-face {
+  font-family: 'Clash Grotesk';
+  src: url('../../assets/fonts/ClashGrotesk-Variable.woff2') format('woff2');
+  font-weight: 200 700;
+  font-display: swap;
+}
+
+/* ── Reset ─────────────────────────────── */
+
+*, *::before, *::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+/* ── Theme tokens ──────────────────────── */
+
+:root,
+[data-theme="dark"] {
+  --bg: #1e1e1e;
+  --text: #e8dcc8;
+  --text-dim: rgba(232, 220, 200, 0.40);
+  --control-hover: rgba(232, 220, 200, 0.12);
+  --toast-bg: #c62828;
+}
+
+[data-theme="light"] {
+  --bg: #f2e8d5;
+  --text: #2d2d2d;
+  --text-dim: rgba(45, 45, 45, 0.35);
+  --control-hover: rgba(45, 45, 45, 0.08);
+  --toast-bg: #c62828;
+}
+
+/* ── Base ──────────────────────────────── */
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Clash Grotesk', 'Segoe UI', system-ui, sans-serif;
+  font-size: var(--font-size, 14px);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── App layout ────────────────────────── */
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  position: relative;
+}
+
+/* ── Controls (top-right) ──────────────── */
+
+#controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 10;
+}
+
+#controls button {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 0;
+}
+
+#controls button:hover {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+#controls button svg {
+  pointer-events: none;
+}
+
+/* ── Editor ────────────────────────────── */
+
+#editor {
+  flex: 1;
+  padding: 16px 52px 8px 20px;
+  outline: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  caret-color: var(--text);
+}
+
+#editor::-webkit-scrollbar {
+  width: 5px;
+}
+
+#editor::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#editor::-webkit-scrollbar-thumb {
+  background: var(--text-dim);
+  border-radius: 3px;
+}
+
+/* ── Checkbox spans ────────────────────── */
+
+.cb {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  border: 1.5px solid var(--text-dim);
+  border-radius: 3px;
+  vertical-align: text-bottom;
+  cursor: pointer;
+  position: relative;
+  margin: 0 4px 0 1px;
+  user-select: none;
+  line-height: 1;
+  text-align: center;
+  font-size: 0.75em;
+  color: transparent;
+}
+
+.cb.checked {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+.cb.checked::after {
+  content: '✓';
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+}
+
+/* ── Footer / indicator ────────────────── */
+
+#footer {
+  padding: 8px 20px 14px;
+  text-align: center;
+  user-select: none;
+}
+
+#indicator {
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.5px;
+  font-weight: 500;
+}
+
+/* ── Toast ─────────────────────────────── */
+
+#toast {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--toast-bg);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 16px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  display: none;
+  z-index: 20;
+}
+
+#toast.visible {
+  display: block;
+}
