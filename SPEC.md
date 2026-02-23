@@ -28,16 +28,18 @@
 
 ### P1 — Want Soon
 
-1. Smooth transitions and animations between notes
-2. Translucent window background (content behind note partially visible)
-3. Pomodoro timer and countdown integration
-4. Syntax highlighting for inline code/variables/math expressions
-5. Two-finger swipe navigation (replace or supplement `Ctrl+Arrow`)
+1. **Slide transitions** — 200–300ms carousel animation between notes on navigate
+2. **Translucent background** — toggleable window translucency (85% opacity)
+3. **Pomodoro / timer system** — study and read timer modes with inline commands
+4. **Math, variables & inline code** — auto-evaluating expressions, scoped variables, backtick code styling
+5. **Two-finger swipe navigation** — Precision Touchpad horizontal swipe to supplement `Ctrl+Arrow`
+6. **Cross-note search** — `Ctrl+F` search bar with results dropdown across all notes
 
 ### P2 — Eventually
 
 1. Multi-user scalability (migrate from SQLite to PostgreSQL, auth, cloud sync)
 2. First-launch tutorial/onboarding flow
+3. Drag-to-reorder notes
 
 ---
 
@@ -100,8 +102,146 @@
 
 - Global hotkey binding (default: `Alt+A`)
 - Light/dark mode toggle
+- Translucency toggle (default: off)
 - Window position — dropdown: `bottom-right`, `bottom-left`, `top-right`, `top-left`
 - Font size — slider or dropdown, range 12–20px
+
+---
+
+## P1 Feature Specs
+
+### 1. Slide Transitions
+
+- **Duration:** 200–300ms
+- **Style:** carousel — current note exits to one side while the next note enters from the opposite side simultaneously
+- **Trigger:** any note navigation (`Ctrl+Arrow`, swipe, or search result click)
+
+### 2. Translucent Background
+
+- **Opacity:** 85% (15% transparent)
+- **Toggle:** in settings overlay (default: off)
+- **Scope:** applies to the entire note window background
+- **Independent of pin state** — translucency setting does not change based on whether the window is pinned
+
+### 3. Pomodoro / Timer System
+
+#### Commands (typed inline in note content)
+
+| Command        | Action                                      |
+|----------------|---------------------------------------------|
+| `timer study`  | Start 55-min work session                   |
+| `timer read`   | Start 30-min reading session                |
+| `timer stop`   | Cancel running timer                        |
+| `timer pause`  | Pause current timer (visual pause state)    |
+| `timer resume` | Resume paused timer                         |
+
+#### Command Behavior
+
+- Command text is styled **bold** in green when recognized (light green in dark mode, dark green in light mode)
+- On `Enter`, the command text **disappears** from the note and the timer starts
+- If a timer is already running, `timer study` and `timer read` are **ignored** (no action, no error)
+- `timer stop`, `timer pause`, `timer resume` work regardless of which mode started the timer
+
+#### Timer UI
+
+- **6 circles** displayed at the bottom of the note window, next to the position indicator
+- Circle outlines match current theme colors
+- **Filled circles** = time remaining; circles **drain left-to-right** as time elapses
+- Paused state is visually indicated (e.g., circles stop draining, subtle pause icon or opacity change)
+
+#### Study Mode (`timer study`)
+
+1. **Work phase:** 55 minutes — circles drain over the duration
+2. **Work ends:** border pulses red subtly, circles refill, toast notification: *"break started"*
+3. **Break phase:** 5 minutes — circles drain again
+4. **Break ends:** border pulses red, toast with button appears: *"break over — start another session?"* (10s on screen)
+5. Clicking the toast button starts a new 55-min work phase
+6. If toast is dismissed/ignored, timer ends
+
+#### Read Mode (`timer read`)
+
+1. 30 minutes — circles drain over the duration
+2. **Timer ends:** border pulses red. No restart prompt.
+
+#### Edge Cases
+
+- Timer persists across note navigation (it's a window-level feature, not per-note)
+- If window is hidden when timer ends, window **reopens** and shows the red border pulse
+- Notes remain fully editable while any timer is running
+
+#### Border Pulse
+
+- **Color:** red
+- **Style:** subtle but noticeable pulse on the window border (2–3 pulses over ~1.5s)
+- Triggers on: work phase end, break end, read timer end
+
+### 4. Math, Variables & Inline Code
+
+#### Auto-Evaluating Math
+
+- Any line containing a standalone math expression auto-evaluates
+- Result appears on a **new line directly below**, pushing existing content down
+- Result line is visually distinct (e.g., dimmed or secondary color) and not editable
+- Supports integers and floating-point (doubles)
+- Standard operators: `+`, `-`, `*`, `/`, `(`, `)`, `%`
+
+**Example:**
+```
+200 + 300
+→ 500
+```
+
+#### Variables
+
+- Any line matching `name = expression` auto-evaluates and stores the variable
+- Variable names: alphanumeric + underscores, must start with a letter
+- Variables can reference other variables **defined earlier in the same note**
+- **Scoped to a single note** — variables do not cross note boundaries
+- When a variable's value changes, all downstream references in the same note re-evaluate
+- Result appears on a new line below the assignment
+
+**Example:**
+```
+rent = 1200
+→ 1200
+groceries = 400
+→ 400
+total = rent + groceries
+→ 1600
+```
+
+#### Inline Code
+
+- Text wrapped in single backticks (`` `like this` ``) renders with:
+  - Monospace font (fallback to system monospace)
+  - Subtle background highlight
+- Purely visual — no execution or evaluation
+
+### 5. Two-Finger Swipe Navigation
+
+- **Horizontal two-finger swipe** on Precision Touchpad devices triggers note navigation
+- Swipe left → next note (rightward); swipe right → previous note (leftward)
+- Supplements `Ctrl+←` / `Ctrl+→` (does not replace)
+- **Graceful degradation:** on non-Precision Touchpad hardware, swipe is silently unavailable; keyboard navigation still works
+- Swipe triggers the same slide transition animation as keyboard navigation
+
+### 6. Cross-Note Search
+
+#### Trigger
+
+- `Ctrl+F` opens a search bar at the **top of the note window**
+- Smooth fade-in animation on open, fade-out on close
+- `Escape` closes the search bar
+
+#### Results
+
+- Results appear as a **dropdown list below the search bar**
+- Each result shows:
+  - **Highlighted match text**
+  - ~2 words of context on each side (not highlighted)
+  - Clear visual separation between results
+- Results span **all notes** (not just the current note)
+- Clicking a result navigates to that note and scrolls to / highlights the match
 
 ---
 

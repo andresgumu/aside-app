@@ -12,8 +12,37 @@
     <div id="controls">
       <button id="delete-btn" title="Delete note"></button>
       <button id="theme-btn" title="Toggle theme"></button>
+      <button id="pin-btn" title="Pin window"></button>
+      <button id="settings-btn" title="Settings"></button>
     </div>
     <div id="editor" contenteditable="true" spellcheck="true"></div>
+    <div id="settings-overlay">
+      <div id="settings-panel">
+        <div class="settings-title">Settings</div>
+        <div class="settings-row">
+          <label>Hotkey</label>
+          <button id="hotkey-btn"></button>
+        </div>
+        <div class="settings-row">
+          <label>Position</label>
+          <div class="select-wrap">
+            <select id="position-select">
+              <option value="bottom-right">Bottom right</option>
+              <option value="bottom-left">Bottom left</option>
+              <option value="top-right">Top right</option>
+              <option value="top-left">Top left</option>
+            </select>
+          </div>
+        </div>
+        <div class="settings-row">
+          <label>Font size</label>
+          <div class="slider-group">
+            <input type="range" id="font-size-slider" min="12" max="20" step="1">
+            <span id="font-size-value"></span>
+          </div>
+        </div>
+      </div>
+    </div>
     <div id="footer">
       <span id="indicator"></span>
     </div>

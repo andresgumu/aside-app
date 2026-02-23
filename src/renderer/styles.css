@@ -21,6 +21,7 @@
   --text: #e8dcc8;
   --text-dim: rgba(232, 220, 200, 0.40);
   --control-hover: rgba(232, 220, 200, 0.12);
+  --grid-line: rgba(232, 220, 200, 0.07);
   --toast-bg: #c62828;
 }
 
@@ -29,6 +30,7 @@
   --text: #2d2d2d;
   --text-dim: rgba(45, 45, 45, 0.35);
   --control-hover: rgba(45, 45, 45, 0.08);
+  --grid-line: rgba(45, 45, 45, 0.07);
   --toast-bg: #c62828;
 }
 
@@ -40,7 +42,7 @@ html, body {
   background: var(--bg);
   color: var(--text);
   font-family: 'Clash Grotesk', 'Segoe UI', system-ui, sans-serif;
-  font-size: var(--font-size, 14px);
+  font-size: var(--font-size, 24px);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -88,6 +90,18 @@ html, body {
   pointer-events: none;
 }
 
+#pin-btn svg {
+  transform: rotate(45deg);
+}
+
+#pin-btn.pinned {
+  color: var(--text);
+}
+
+#pin-btn.pinned svg {
+  transform: rotate(0deg);
+}
+
 /* ── Editor ────────────────────────────── */
 
 #editor {
@@ -100,7 +114,16 @@ html, body {
   overflow-wrap: break-word;
   white-space: pre-wrap;
   line-height: 1.6;
+  font-weight: 500;
   caret-color: var(--text);
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(100% - 1px),
+    var(--grid-line) calc(100% - 1px)
+  );
+  background-size: 100% 1lh;
+  background-position-y: 16px;
+  background-repeat: repeat;
 }
 
 #editor::-webkit-scrollbar {
@@ -187,4 +210,148 @@ html, body {
 
 #toast.visible {
   display: block;
+}
+
+/* ── Settings overlay ──────────────────── */
+
+#settings-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 30;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+
+#settings-overlay.visible {
+  display: flex;
+}
+
+#settings-panel {
+  background: var(--bg);
+  border: 1px solid var(--text-dim);
+  border-radius: 10px;
+  padding: 22px 20px;
+  width: calc(100% - 32px);
+}
+
+.settings-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 16px;
+  letter-spacing: 0.3px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 0;
+}
+
+.settings-row label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+  flex-shrink: 0;
+}
+
+/* ── Hotkey button ─────────────────────── */
+
+#hotkey-btn {
+  background: var(--control-hover);
+  border: 1px solid var(--text-dim);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 72px;
+  text-align: center;
+}
+
+#hotkey-btn.recording {
+  border-color: var(--text);
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+/* ── Select dropdown ───────────────────── */
+
+.select-wrap {
+  position: relative;
+}
+
+.select-wrap::after {
+  content: '';
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 4.5px solid var(--text-dim);
+  pointer-events: none;
+}
+
+.select-wrap select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--text-dim);
+  border-radius: 6px;
+  padding: 5px 26px 5px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.select-wrap select option {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.select-wrap select:focus {
+  border-color: var(--text);
+}
+
+/* ── Font-size slider ──────────────────── */
+
+.slider-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#font-size-slider {
+  -webkit-appearance: none;
+  width: 90px;
+  height: 4px;
+  background: var(--text-dim);
+  border-radius: 2px;
+  outline: none;
+}
+
+#font-size-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text);
+  cursor: pointer;
+}
+
+#font-size-value {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+  min-width: 28px;
+  text-align: right;
 }

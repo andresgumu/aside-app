@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, screen } = require('electron');
+const { app, BrowserWindow, globalShortcut, screen, ipcMain } = require('electron');
 const path = require('path');
 const database = require('./database');
 const ipc = require('./ipc');
@@ -6,6 +6,7 @@ const notes = require('./notes');
 const settings = require('./settings');
 
 let mainWindow = null;
+let pinned = false;
 
 const POSITION_MAP = {
   'bottom-right': (sw, sh, ww, wh) => ({ x: sw - ww, y: sh - wh }),
@@ -52,7 +53,7 @@ function createWindow() {
   });
 
   mainWindow.on('blur', () => {
-    if (mainWindow && mainWindow.isVisible()) {
+    if (mainWindow && mainWindow.isVisible() && !pinned) {
       mainWindow.hide();
     }
   });
@@ -88,6 +89,31 @@ app.whenReady().then(() => {
   database.init();
   ipc.register();
   notes.ensureAtLeastOneNote();
+
+  ipcMain.handle('window:setPinned', (_event, value) => {
+    pinned = !!value;
+    return { pinned };
+  });
+
+  ipcMain.handle('window:setHotkey', (_event, hotkey) => {
+    try {
+      globalShortcut.unregisterAll();
+      globalShortcut.register(hotkey, toggleWindow);
+      settings.setSetting('global_hotkey', hotkey);
+      return { hotkey };
+    } catch {
+      registerGlobalHotkey();
+      return { error: 'invalid hotkey' };
+    }
+  });
+
+  ipcMain.handle('window:reposition', () => {
+    if (!mainWindow) return;
+    const bounds = computeWindowBounds();
+    mainWindow.setBounds(bounds);
+    return bounds;
+  });
+
   registerGlobalHotkey();
   createWindow();
 });
