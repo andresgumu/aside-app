@@ -22,6 +22,7 @@
   --text-dim: rgba(232, 220, 200, 0.40);
   --control-hover: rgba(232, 220, 200, 0.12);
   --grid-line: rgba(232, 220, 200, 0.07);
+  --text-mid: rgba(232, 220, 200, 0.55);
   --toast-bg: #c62828;
 }
 
@@ -31,6 +32,7 @@
   --text-dim: rgba(45, 45, 45, 0.35);
   --control-hover: rgba(45, 45, 45, 0.08);
   --grid-line: rgba(45, 45, 45, 0.07);
+  --text-mid: rgba(45, 45, 45, 0.60);
   --toast-bg: #c62828;
 }
 
@@ -102,16 +104,33 @@ html, body {
   transform: rotate(0deg);
 }
 
-/* ── Search bar ────────────────────────── */
+/* ── Search overlay + bar ──────────────── */
+
+#search-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.40);
+  z-index: 14;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+#search-backdrop.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
 
 #search-bar {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 10px;
+  left: 10px;
+  right: 10px;
   z-index: 15;
   background: var(--bg);
-  border-bottom: 1px solid var(--text-dim);
+  border: 1px solid var(--text-dim);
+  border-radius: 10px;
+  overflow: hidden;
   opacity: 0;
   pointer-events: none;
   transition: opacity 150ms ease;
@@ -125,7 +144,7 @@ html, body {
 #search-input {
   display: block;
   width: 100%;
-  padding: 10px 48px 10px 16px;
+  padding: 10px 14px;
   background: transparent;
   border: none;
   color: var(--text);
@@ -149,7 +168,7 @@ html, body {
 }
 
 .search-result {
-  padding: 7px 16px;
+  padding: 7px 14px;
   cursor: pointer;
   font-size: 12px;
   border-top: 1px solid var(--grid-line);
@@ -176,7 +195,7 @@ html, body {
 }
 
 .search-context {
-  color: var(--text-dim);
+  color: var(--text-mid);
 }
 
 .search-match {
@@ -248,6 +267,27 @@ html, body {
 #editor::-webkit-scrollbar-thumb {
   background: var(--text-dim);
   border-radius: 3px;
+}
+
+/* ── Result lines (math/variables) ─────── */
+
+.result-line {
+  display: block;
+  color: var(--text-dim);
+  font-style: italic;
+  font-weight: 400;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* ── Inline code ──────────────────────── */
+
+.inline-code {
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+  background: var(--control-hover);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 0.85em;
 }
 
 /* ── Checkbox spans ────────────────────── */

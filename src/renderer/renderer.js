@@ -45,6 +45,7 @@ let searchTimer = null;
 
 // ── DOM refs ─────────────────────────────
 
+const searchBackdrop = document.getElementById('search-backdrop');
 const searchBar = document.getElementById('search-bar');
 const searchInput = document.getElementById('search-input');
 const searchResults = document.getElementById('search-results');
@@ -194,12 +195,14 @@ function openSearch() {
   searchOpen = true;
   searchInput.value = '';
   searchResults.innerHTML = '';
+  searchBackdrop.classList.add('visible');
   searchBar.classList.add('visible');
   searchInput.focus();
 }
 
 function closeSearch() {
   searchOpen = false;
+  searchBackdrop.classList.remove('visible');
   searchBar.classList.remove('visible');
   searchInput.value = '';
   searchResults.innerHTML = '';
@@ -313,6 +316,106 @@ function highlightTextInEditor(text) {
   }
 }
 
+// ── Math evaluator ───────────────────────
+
+function mathTokenize(expr) {
+  const tokens = [];
+  let i = 0;
+  while (i < expr.length) {
+    if (/\s/.test(expr[i])) { i++; continue; }
+    if (/[0-9]/.test(expr[i]) || (expr[i] === '.' && i + 1 < expr.length && /[0-9]/.test(expr[i + 1]))) {
+      let num = '';
+      while (i < expr.length && /[0-9.]/.test(expr[i])) num += expr[i++];
+      const v = parseFloat(num);
+      if (isNaN(v)) return null;
+      tokens.push({ t: 'n', v });
+    } else if (/[a-zA-Z_]/.test(expr[i])) {
+      let name = '';
+      while (i < expr.length && /[a-zA-Z0-9_]/.test(expr[i])) name += expr[i++];
+      tokens.push({ t: 'id', v: name });
+    } else if ('+-*/%()'.includes(expr[i])) {
+      tokens.push({ t: 'op', v: expr[i++] });
+    } else {
+      return null;
+    }
+  }
+  return tokens;
+}
+
+function mathParseExpr(tk, p, vars) {
+  let left = mathParseTerm(tk, p, vars);
+  if (!left) return null;
+  while (left.pos < tk.length && tk[left.pos].t === 'op' && '+-'.includes(tk[left.pos].v)) {
+    const op = tk[left.pos].v;
+    const right = mathParseTerm(tk, left.pos + 1, vars);
+    if (!right) return null;
+    left = { val: op === '+' ? left.val + right.val : left.val - right.val, pos: right.pos };
+  }
+  return left;
+}
+
+function mathParseTerm(tk, p, vars) {
+  let left = mathParseUnary(tk, p, vars);
+  if (!left) return null;
+  while (left.pos < tk.length && tk[left.pos].t === 'op' && '*/%'.includes(tk[left.pos].v)) {
+    const op = tk[left.pos].v;
+    const right = mathParseUnary(tk, left.pos + 1, vars);
+    if (!right) return null;
+    if ((op === '/' || op === '%') && right.val === 0) return null;
+    left = {
+      val: op === '*' ? left.val * right.val : op === '/' ? left.val / right.val : left.val % right.val,
+      pos: right.pos,
+    };
+  }
+  return left;
+}
+
+function mathParseUnary(tk, p, vars) {
+  if (p >= tk.length) return null;
+  if (tk[p].t === 'op' && tk[p].v === '-') {
+    const inner = mathParseUnary(tk, p + 1, vars);
+    if (!inner) return null;
+    return { val: -inner.val, pos: inner.pos };
+  }
+  return mathParseAtom(tk, p, vars);
+}
+
+function mathParseAtom(tk, p, vars) {
+  if (p >= tk.length) return null;
+  if (tk[p].t === 'n') return { val: tk[p].v, pos: p + 1 };
+  if (tk[p].t === 'id') {
+    if (tk[p].v in vars) return { val: vars[tk[p].v], pos: p + 1 };
+    return null;
+  }
+  if (tk[p].t === 'op' && tk[p].v === '(') {
+    const inner = mathParseExpr(tk, p + 1, vars);
+    if (!inner || inner.pos >= tk.length || tk[inner.pos].v !== ')') return null;
+    return { val: inner.val, pos: inner.pos + 1 };
+  }
+  return null;
+}
+
+function mathEvaluate(expr, vars) {
+  const tokens = mathTokenize(expr);
+  if (!tokens || !tokens.length) return null;
+  try {
+    const result = mathParseExpr(tokens, 0, vars);
+    if (!result || result.pos !== tokens.length) return null;
+    return result.val;
+  } catch {
+    return null;
+  }
+}
+
+function formatNumber(n) {
+  if (Number.isInteger(n)) return n.toString();
+  return parseFloat(n.toFixed(6)).toString();
+}
+
+function escapeHtml(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 // ── Rendering ────────────────────────────
 
 function render() {
@@ -331,19 +434,47 @@ function updateIndicator(idx) {
 
 function contentToHtml(text) {
   if (!text) return '';
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(
-      /\[x\]/g,
-      '<span class="cb checked" contenteditable="false"></span>'
-    )
-    .replace(
-      /\[ \]/g,
-      '<span class="cb" contenteditable="false"></span>'
-    )
-    .replace(/\n/g, '<br>');
+  const lines = text.split('\n');
+  const vars = {};
+  const parts = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0) parts.push('<br>');
+
+    const raw = lines[i];
+    let html = escapeHtml(raw)
+      .replace(/\[x\]/g, '<span class="cb checked" contenteditable="false"></span>')
+      .replace(/\[ \]/g, '<span class="cb" contenteditable="false"></span>')
+      .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+    parts.push(html);
+
+    const trimmed = raw.trim();
+    if (!trimmed || /^timer\s/i.test(trimmed)) continue;
+
+    const assign = trimmed.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
+    if (assign) {
+      const val = mathEvaluate(assign[2], vars);
+      if (val !== null && isFinite(val)) {
+        vars[assign[1]] = val;
+        parts.push(`<br data-result><span class="result-line" contenteditable="false">→ ${formatNumber(val)}</span>`);
+      }
+      continue;
+    }
+
+    const hasOp = /[+\-*/%()]/.test(trimmed);
+    const isVar = /^[a-zA-Z_]\w*$/.test(trimmed) && trimmed in vars;
+    if (hasOp || isVar) {
+      const val = mathEvaluate(trimmed, vars);
+      if (val !== null && isFinite(val)) {
+        const asNum = parseFloat(trimmed);
+        if (isNaN(asNum) || val !== asNum) {
+          parts.push(`<br data-result><span class="result-line" contenteditable="false">→ ${formatNumber(val)}</span>`);
+        }
+      }
+    }
+  }
+
+  return parts.join('');
 }
 
 function htmlToContent() {
@@ -354,9 +485,15 @@ function htmlToContent() {
       if (child.nodeType === Node.TEXT_NODE) {
         out += child.textContent.replace(/\u200B/g, '');
       } else if (child.nodeName === 'BR') {
-        out += '\n';
+        if (!child.hasAttribute('data-result')) out += '\n';
+      } else if (child.classList && child.classList.contains('result-line')) {
+        continue;
       } else if (child.classList && child.classList.contains('cb')) {
         out += child.classList.contains('checked') ? '[x]' : '[ ]';
+      } else if (child.nodeName === 'CODE' && child.classList.contains('inline-code')) {
+        out += '`';
+        walk(child);
+        out += '`';
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
         if (isBlock && out.length > 0 && !out.endsWith('\n')) {
@@ -393,6 +530,7 @@ function handleCheckboxTyping() {
     );
     let node;
     while ((node = walker.nextNode())) {
+      if (node.parentElement && node.parentElement.classList.contains('result-line')) continue;
       const idx = node.textContent.indexOf('[]');
       if (idx === -1) continue;
 
@@ -589,6 +727,139 @@ function focusEditor() {
   sel.collapseToEnd();
 }
 
+// ── Evaluation on Enter ──────────────────
+
+function getCursorLineIndex() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !editor.contains(sel.focusNode)) return 0;
+  const focusNode = sel.focusNode;
+  const focusOffset = sel.focusOffset;
+
+  if (focusNode === editor) {
+    let count = 0;
+    for (let i = 0; i < focusOffset && i < editor.childNodes.length; i++) {
+      if (editor.childNodes[i].nodeName === 'BR' && !editor.childNodes[i].hasAttribute('data-result')) count++;
+    }
+    return count;
+  }
+
+  let target = focusNode;
+  while (target && target.parentNode !== editor) target = target.parentNode;
+  if (!target) return 0;
+
+  let count = 0;
+  for (const child of editor.childNodes) {
+    if (child === target) break;
+    if (child.nodeName === 'BR' && !child.hasAttribute('data-result')) count++;
+  }
+  return count;
+}
+
+function lineHasResultInDOM(lineIndex) {
+  let brCount = 0;
+  let inTarget = (lineIndex === 0);
+
+  for (const child of editor.childNodes) {
+    if (inTarget && child.classList && child.classList.contains('result-line')) return true;
+    if (child.nodeName === 'BR' && !child.hasAttribute('data-result')) {
+      if (inTarget) return false;
+      brCount++;
+      if (brCount === lineIndex) inTarget = true;
+    }
+  }
+  return false;
+}
+
+function placeCursorAtLine(targetLine) {
+  const sel = window.getSelection();
+  const range = document.createRange();
+
+  if (targetLine === 0) {
+    range.setStart(editor, 0);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return;
+  }
+
+  let brCount = 0;
+  for (const child of editor.childNodes) {
+    if (child.nodeName === 'BR' && !child.hasAttribute('data-result')) {
+      brCount++;
+      if (brCount === targetLine) {
+        range.setStartAfter(child);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return;
+      }
+    }
+  }
+  focusEditor();
+}
+
+function handleEnterKey() {
+  const lineIndex = getCursorLineIndex();
+  const content = htmlToContent();
+  const lines = content.split('\n');
+
+  if (lineIndex >= lines.length) {
+    document.execCommand('insertLineBreak');
+    return;
+  }
+
+  const currentLine = lines[lineIndex].trim();
+  if (!currentLine || /^timer\s/i.test(currentLine)) {
+    document.execCommand('insertLineBreak');
+    return;
+  }
+
+  const vars = {};
+  for (let i = 0; i <= lineIndex; i++) {
+    const t = lines[i].trim();
+    if (!t || /^timer\s/i.test(t)) continue;
+    const a = t.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
+    if (a) {
+      const v = mathEvaluate(a[2], vars);
+      if (v !== null && isFinite(v)) vars[a[1]] = v;
+    }
+  }
+
+  let shouldEval = false;
+  const assign = currentLine.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
+  if (assign) {
+    const val = mathEvaluate(assign[2], vars);
+    shouldEval = val !== null && isFinite(val);
+  } else {
+    const hasOp = /[+\-*/%()]/.test(currentLine);
+    const isVar = /^[a-zA-Z_]\w*$/.test(currentLine) && currentLine in vars;
+    if (hasOp || isVar) {
+      const val = mathEvaluate(currentLine, vars);
+      if (val !== null && isFinite(val)) {
+        const asNum = parseFloat(currentLine);
+        shouldEval = isNaN(asNum) || val !== asNum;
+      }
+    }
+  }
+
+  if (!shouldEval) {
+    document.execCommand('insertLineBreak');
+    return;
+  }
+
+  if (!lineHasResultInDOM(lineIndex)) {
+    lines.splice(lineIndex + 1, 0, '');
+  }
+
+  const newContent = lines.join('\n');
+  notes[currentIndex].content = newContent;
+  notesApi.updateContent(notes[currentIndex].id, newContent);
+
+  editor.innerHTML = contentToHtml(newContent);
+  placeCursorAtLine(lineIndex + 1);
+  editor.focus();
+}
+
 // ── Event binding ────────────────────────
 
 function bindEvents() {
@@ -608,6 +879,8 @@ function bindEvents() {
   fontSizeSlider.addEventListener('input', () => {
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value));
   });
+  searchBackdrop.addEventListener('click', closeSearch);
+
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => runSearch(searchInput.value), 80);
@@ -631,7 +904,7 @@ function bindEvents() {
   editor.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      document.execCommand('insertLineBreak');
+      handleEnterKey();
     }
   });
 
