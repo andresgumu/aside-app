@@ -29,7 +29,7 @@
 ### P1 — Want Soon
 
 1. **Slide transitions** — 200–300ms carousel animation between notes on navigate
-2. **Translucent background** — toggleable window translucency (85% opacity)
+2. **Translucent background** — window translucent when unpinned (adjustable 50–100% opacity), fully opaque when pinned
 3. **Pomodoro / timer system** — study and read timer modes with inline commands
 4. **Math, variables & inline code** — auto-evaluating expressions, scoped variables, backtick code styling
 5. **Two-finger swipe navigation** — Precision Touchpad horizontal swipe to supplement `Ctrl+Arrow`
@@ -102,7 +102,7 @@
 
 - Global hotkey binding (default: `Alt+A`)
 - Light/dark mode toggle
-- Translucency toggle (default: off)
+- Translucency slider (range 50%–100%, default 85%; only applies when unpinned)
 - Window position — dropdown: `bottom-right`, `bottom-left`, `top-right`, `top-left`
 - Font size — slider or dropdown, range 12–20px
 
@@ -118,10 +118,12 @@
 
 ### 2. Translucent Background
 
-- **Opacity:** 85% (15% transparent)
-- **Toggle:** in settings overlay (default: off)
-- **Scope:** applies to the entire note window background
-- **Independent of pin state** — translucency setting does not change based on whether the window is pinned
+- **Default behavior:** window is translucent when unpinned, fully opaque when pinned
+- **Opacity range:** 50%–100%, controlled by a slider in settings (default: 85%)
+- **Pin interaction:** when pinned → always 100% opaque; when unpinned → uses the user's slider value
+- **Slider:** in settings overlay, updates window opacity in real time as the user drags for live preview
+- **Persistence:** slider value saved to database, restored on relaunch
+- **Scope:** applies to the entire note window background; text must remain readable in both themes
 
 ### 3. Pomodoro / Timer System
 
