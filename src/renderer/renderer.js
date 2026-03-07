@@ -34,7 +34,6 @@ let theme = 'dark';
 let fontSize = 24;
 let hotkey = 'Alt+A';
 let windowPosition = 'bottom-right';
-let opacity = 85;
 let pinned = false;
 let settingsOpen = false;
 let recordingHotkey = false;
@@ -44,20 +43,8 @@ let saveTimer = null;
 let toastTimer = null;
 let searchTimer = null;
 
-let timer = {
-  mode: null,
-  phase: null,
-  running: false,
-  paused: false,
-  totalMs: 0,
-  remainingMs: 0,
-  intervalId: null,
-  lastTick: 0,
-};
-
 // ── DOM refs ─────────────────────────────
 
-const searchBackdrop = document.getElementById('search-backdrop');
 const searchBar = document.getElementById('search-bar');
 const searchInput = document.getElementById('search-input');
 const searchResults = document.getElementById('search-results');
@@ -74,11 +61,6 @@ const hotkeyBtn = document.getElementById('hotkey-btn');
 const positionSelect = document.getElementById('position-select');
 const fontSizeSlider = document.getElementById('font-size-slider');
 const fontSizeValue = document.getElementById('font-size-value');
-const opacitySlider = document.getElementById('opacity-slider');
-const opacityValue = document.getElementById('opacity-value');
-const timerCirclesEl = document.getElementById('timer-circles');
-const toastText = document.getElementById('toast-text');
-const toastBtn = document.getElementById('toast-btn');
 
 // ── Initialisation ───────────────────────
 
@@ -88,11 +70,9 @@ async function init() {
   fontSize = settings.font_size || 24;
   hotkey = settings.global_hotkey || 'Alt+A';
   windowPosition = settings.window_position || 'bottom-right';
-  opacity = settings.window_opacity != null ? settings.window_opacity : 85;
 
   applyTheme();
   applyFontSize();
-  applyOpacity();
   deleteBtn.innerHTML = ICON_CLOSE;
   pinBtn.innerHTML = ICON_PIN;
   settingsBtn.innerHTML = ICON_GEAR;
@@ -129,11 +109,6 @@ function applyFontSize() {
   document.documentElement.style.setProperty('--font-size', fontSize + 'px');
 }
 
-function applyOpacity() {
-  const value = pinned ? 100 : opacity;
-  window.aside.window.setOpacity(value);
-}
-
 // ── Pin ──────────────────────────────────
 
 function togglePin() {
@@ -141,7 +116,6 @@ function togglePin() {
   pinBtn.classList.toggle('pinned', pinned);
   pinBtn.title = pinned ? 'Unpin window' : 'Pin window';
   window.aside.window.setPinned(pinned);
-  applyOpacity();
 }
 
 // ── Settings overlay ─────────────────────
@@ -153,8 +127,6 @@ function openSettings() {
   positionSelect.value = windowPosition;
   fontSizeSlider.value = Math.min(Math.max(fontSize, 12), 20);
   fontSizeValue.textContent = fontSizeSlider.value + 'px';
-  opacitySlider.value = opacity;
-  opacityValue.textContent = opacity + '%';
   settingsOverlay.classList.add('visible');
 }
 
@@ -216,27 +188,18 @@ function applyFontSizeFromSlider(val) {
   settingsApi.set('font_size', val);
 }
 
-function applyOpacityFromSlider(val) {
-  opacity = val;
-  applyOpacity();
-  opacityValue.textContent = val + '%';
-  settingsApi.set('window_opacity', val);
-}
-
 // ── Search ───────────────────────────────
 
 function openSearch() {
   searchOpen = true;
   searchInput.value = '';
   searchResults.innerHTML = '';
-  searchBackdrop.classList.add('visible');
   searchBar.classList.add('visible');
   searchInput.focus();
 }
 
 function closeSearch() {
   searchOpen = false;
-  searchBackdrop.classList.remove('visible');
   searchBar.classList.remove('visible');
   searchInput.value = '';
   searchResults.innerHTML = '';
@@ -350,106 +313,6 @@ function highlightTextInEditor(text) {
   }
 }
 
-// ── Math evaluator ───────────────────────
-
-function mathTokenize(expr) {
-  const tokens = [];
-  let i = 0;
-  while (i < expr.length) {
-    if (/\s/.test(expr[i])) { i++; continue; }
-    if (/[0-9]/.test(expr[i]) || (expr[i] === '.' && i + 1 < expr.length && /[0-9]/.test(expr[i + 1]))) {
-      let num = '';
-      while (i < expr.length && /[0-9.]/.test(expr[i])) num += expr[i++];
-      const v = parseFloat(num);
-      if (isNaN(v)) return null;
-      tokens.push({ t: 'n', v });
-    } else if (/[a-zA-Z_]/.test(expr[i])) {
-      let name = '';
-      while (i < expr.length && /[a-zA-Z0-9_]/.test(expr[i])) name += expr[i++];
-      tokens.push({ t: 'id', v: name });
-    } else if ('+-*/%()'.includes(expr[i])) {
-      tokens.push({ t: 'op', v: expr[i++] });
-    } else {
-      return null;
-    }
-  }
-  return tokens;
-}
-
-function mathParseExpr(tk, p, vars) {
-  let left = mathParseTerm(tk, p, vars);
-  if (!left) return null;
-  while (left.pos < tk.length && tk[left.pos].t === 'op' && '+-'.includes(tk[left.pos].v)) {
-    const op = tk[left.pos].v;
-    const right = mathParseTerm(tk, left.pos + 1, vars);
-    if (!right) return null;
-    left = { val: op === '+' ? left.val + right.val : left.val - right.val, pos: right.pos };
-  }
-  return left;
-}
-
-function mathParseTerm(tk, p, vars) {
-  let left = mathParseUnary(tk, p, vars);
-  if (!left) return null;
-  while (left.pos < tk.length && tk[left.pos].t === 'op' && '*/%'.includes(tk[left.pos].v)) {
-    const op = tk[left.pos].v;
-    const right = mathParseUnary(tk, left.pos + 1, vars);
-    if (!right) return null;
-    if ((op === '/' || op === '%') && right.val === 0) return null;
-    left = {
-      val: op === '*' ? left.val * right.val : op === '/' ? left.val / right.val : left.val % right.val,
-      pos: right.pos,
-    };
-  }
-  return left;
-}
-
-function mathParseUnary(tk, p, vars) {
-  if (p >= tk.length) return null;
-  if (tk[p].t === 'op' && tk[p].v === '-') {
-    const inner = mathParseUnary(tk, p + 1, vars);
-    if (!inner) return null;
-    return { val: -inner.val, pos: inner.pos };
-  }
-  return mathParseAtom(tk, p, vars);
-}
-
-function mathParseAtom(tk, p, vars) {
-  if (p >= tk.length) return null;
-  if (tk[p].t === 'n') return { val: tk[p].v, pos: p + 1 };
-  if (tk[p].t === 'id') {
-    if (tk[p].v in vars) return { val: vars[tk[p].v], pos: p + 1 };
-    return null;
-  }
-  if (tk[p].t === 'op' && tk[p].v === '(') {
-    const inner = mathParseExpr(tk, p + 1, vars);
-    if (!inner || inner.pos >= tk.length || tk[inner.pos].v !== ')') return null;
-    return { val: inner.val, pos: inner.pos + 1 };
-  }
-  return null;
-}
-
-function mathEvaluate(expr, vars) {
-  const tokens = mathTokenize(expr);
-  if (!tokens || !tokens.length) return null;
-  try {
-    const result = mathParseExpr(tokens, 0, vars);
-    if (!result || result.pos !== tokens.length) return null;
-    return result.val;
-  } catch {
-    return null;
-  }
-}
-
-function formatNumber(n) {
-  if (Number.isInteger(n)) return n.toString();
-  return parseFloat(n.toFixed(6)).toString();
-}
-
-function escapeHtml(text) {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 // ── Rendering ────────────────────────────
 
 function render() {
@@ -468,50 +331,19 @@ function updateIndicator(idx) {
 
 function contentToHtml(text) {
   if (!text) return '';
-  const lines = text.split('\n');
-  const vars = {};
-  const parts = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    if (i > 0) parts.push('<br>');
-
-    const raw = lines[i];
-    let html = escapeHtml(raw)
-      .replace(/\[x\]/g, '<span class="cb checked" contenteditable="false"></span>')
-      .replace(/\[ \]/g, '<span class="cb" contenteditable="false"></span>')
-      .replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
-    if (/^timer\s+(study|read|stop|pause|resume)$/i.test(raw.trim())) {
-      html = `<span class="timer-cmd">${escapeHtml(raw.trim())}</span>`;
-    }
-    parts.push(html);
-
-    const trimmed = raw.trim();
-    if (!trimmed || /^timer\s/i.test(trimmed)) continue;
-
-    const assign = trimmed.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
-    if (assign) {
-      const val = mathEvaluate(assign[2], vars);
-      if (val !== null && isFinite(val)) {
-        vars[assign[1]] = val;
-        parts.push(`<br data-result><span class="result-line" contenteditable="false">→ ${formatNumber(val)}</span>`);
-      }
-      continue;
-    }
-
-    const hasOp = /[+\-*/%()]/.test(trimmed);
-    const isVar = /^[a-zA-Z_]\w*$/.test(trimmed) && trimmed in vars;
-    if (hasOp || isVar) {
-      const val = mathEvaluate(trimmed, vars);
-      if (val !== null && isFinite(val)) {
-        const asNum = parseFloat(trimmed);
-        if (isNaN(asNum) || val !== asNum) {
-          parts.push(`<br data-result><span class="result-line" contenteditable="false">→ ${formatNumber(val)}</span>`);
-        }
-      }
-    }
-  }
-
-  return parts.join('');
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(
+      /\[x\]/g,
+      '<span class="cb checked" contenteditable="false"></span>'
+    )
+    .replace(
+      /\[ \]/g,
+      '<span class="cb" contenteditable="false"></span>'
+    )
+    .replace(/\n/g, '<br>');
 }
 
 function htmlToContent() {
@@ -522,15 +354,9 @@ function htmlToContent() {
       if (child.nodeType === Node.TEXT_NODE) {
         out += child.textContent.replace(/\u200B/g, '');
       } else if (child.nodeName === 'BR') {
-        if (!child.hasAttribute('data-result')) out += '\n';
-      } else if (child.classList && child.classList.contains('result-line')) {
-        continue;
+        out += '\n';
       } else if (child.classList && child.classList.contains('cb')) {
         out += child.classList.contains('checked') ? '[x]' : '[ ]';
-      } else if (child.nodeName === 'CODE' && child.classList.contains('inline-code')) {
-        out += '`';
-        walk(child);
-        out += '`';
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
         if (isBlock && out.length > 0 && !out.endsWith('\n')) {
@@ -567,7 +393,6 @@ function handleCheckboxTyping() {
     );
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement && node.parentElement.classList.contains('result-line')) continue;
       const idx = node.textContent.indexOf('[]');
       if (idx === -1) continue;
 
@@ -748,29 +573,11 @@ function animateSlide(direction, newHtml, onComplete) {
 
 // ── Toast ────────────────────────────────
 
-function showToast(message, duration) {
+function showToast(message) {
   clearTimeout(toastTimer);
-  toastText.textContent = message;
-  toastBtn.style.display = 'none';
-  toastEl.classList.remove('has-button');
+  toastEl.textContent = message;
   toastEl.classList.add('visible');
-  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), duration || 2000);
-}
-
-function showToastWithButton(message, buttonLabel, onClick, duration) {
-  clearTimeout(toastTimer);
-  toastText.textContent = message;
-  toastBtn.textContent = buttonLabel;
-  toastBtn.style.display = '';
-  toastBtn.onclick = () => {
-    clearTimeout(toastTimer);
-    toastEl.classList.remove('visible', 'has-button');
-    onClick();
-  };
-  toastEl.classList.add('has-button', 'visible');
-  toastTimer = setTimeout(() => {
-    toastEl.classList.remove('visible', 'has-button');
-  }, duration || 10000);
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 2000);
 }
 
 // ── Focus helper ─────────────────────────
@@ -780,295 +587,6 @@ function focusEditor() {
   const sel = window.getSelection();
   sel.selectAllChildren(editor);
   sel.collapseToEnd();
-}
-
-// ── Timer system ─────────────────────────
-
-function startTimerPhase(mode, phase, durationMs) {
-  timer.mode = mode;
-  timer.phase = phase;
-  timer.running = true;
-  timer.paused = false;
-  timer.totalMs = durationMs;
-  timer.remainingMs = durationMs;
-  timer.lastTick = Date.now();
-  if (timer.intervalId) clearInterval(timer.intervalId);
-  timer.intervalId = setInterval(tickTimer, 1000);
-  updateTimerCircles();
-}
-
-function stopTimer() {
-  if (timer.intervalId) clearInterval(timer.intervalId);
-  timer.intervalId = null;
-  timer.mode = null;
-  timer.phase = null;
-  timer.running = false;
-  timer.paused = false;
-  timer.totalMs = 0;
-  timer.remainingMs = 0;
-  updateTimerCircles();
-}
-
-function pauseTimer() {
-  if (!timer.running || timer.paused) return;
-  timer.paused = true;
-  updateTimerCircles();
-}
-
-function resumeTimer() {
-  if (!timer.running || !timer.paused) return;
-  timer.paused = false;
-  timer.lastTick = Date.now();
-  updateTimerCircles();
-}
-
-function tickTimer() {
-  if (!timer.running || timer.paused) return;
-  const now = Date.now();
-  timer.remainingMs -= now - timer.lastTick;
-  timer.lastTick = now;
-
-  if (timer.remainingMs <= 0) {
-    timer.remainingMs = 0;
-    onTimerEnd();
-    return;
-  }
-  updateTimerCircles();
-}
-
-function onTimerEnd() {
-  clearInterval(timer.intervalId);
-  timer.intervalId = null;
-
-  window.aside.window.show();
-  triggerBorderPulse();
-
-  if (timer.mode === 'study' && timer.phase === 'work') {
-    showToast('break started');
-    timer.phase = 'break';
-    timer.totalMs = 5 * 60 * 1000;
-    timer.remainingMs = timer.totalMs;
-    timer.lastTick = Date.now();
-    timer.intervalId = setInterval(tickTimer, 1000);
-    updateTimerCircles();
-  } else if (timer.mode === 'study' && timer.phase === 'break') {
-    timer.running = false;
-    timer.mode = null;
-    timer.phase = null;
-    updateTimerCircles();
-    showToastWithButton('break over — start another session?', 'Start', () => {
-      startTimerPhase('study', 'work', 55 * 60 * 1000);
-    }, 10000);
-  } else {
-    timer.running = false;
-    timer.mode = null;
-    timer.phase = null;
-    updateTimerCircles();
-  }
-}
-
-function executeTimerCommand(cmd) {
-  switch (cmd) {
-    case 'study':
-      if (timer.running) return;
-      startTimerPhase('study', 'work', 55 * 60 * 1000);
-      break;
-    case 'read':
-      if (timer.running) return;
-      startTimerPhase('read', null, 30 * 60 * 1000);
-      break;
-    case 'stop':  stopTimer(); break;
-    case 'pause': pauseTimer(); break;
-    case 'resume': resumeTimer(); break;
-  }
-}
-
-function updateTimerCircles() {
-  const active = timer.running || (timer.mode !== null);
-  timerCirclesEl.classList.toggle('active', active);
-  timerCirclesEl.classList.toggle('paused', timer.paused);
-
-  if (!active) return;
-
-  const fraction = timer.totalMs > 0 ? timer.remainingMs / timer.totalMs : 0;
-  const emptyFromLeft = 6 * (1 - fraction);
-  const circles = timerCirclesEl.children;
-
-  for (let i = 0; i < 6; i++) {
-    const c = circles[i];
-    if (i < Math.floor(emptyFromLeft)) {
-      c.className = 'timer-circle';
-      c.style.opacity = '';
-    } else if (i < emptyFromLeft) {
-      c.className = 'timer-circle filled';
-      c.style.opacity = String(1 - (emptyFromLeft - i));
-    } else {
-      c.className = 'timer-circle filled';
-      c.style.opacity = '';
-    }
-  }
-}
-
-function triggerBorderPulse() {
-  const app = document.getElementById('app');
-  app.classList.remove('border-pulse');
-  void app.offsetHeight;
-  app.classList.add('border-pulse');
-  app.addEventListener('animationend', () => {
-    app.classList.remove('border-pulse');
-  }, { once: true });
-}
-
-// ── Evaluation on Enter ──────────────────
-
-function getCursorLineIndex() {
-  const sel = window.getSelection();
-  if (!sel.rangeCount || !editor.contains(sel.focusNode)) return 0;
-  const focusNode = sel.focusNode;
-  const focusOffset = sel.focusOffset;
-
-  if (focusNode === editor) {
-    let count = 0;
-    for (let i = 0; i < focusOffset && i < editor.childNodes.length; i++) {
-      if (editor.childNodes[i].nodeName === 'BR' && !editor.childNodes[i].hasAttribute('data-result')) count++;
-    }
-    return count;
-  }
-
-  let target = focusNode;
-  while (target && target.parentNode !== editor) target = target.parentNode;
-  if (!target) return 0;
-
-  let count = 0;
-  for (const child of editor.childNodes) {
-    if (child === target) break;
-    if (child.nodeName === 'BR' && !child.hasAttribute('data-result')) count++;
-  }
-  return count;
-}
-
-function lineHasResultInDOM(lineIndex) {
-  let brCount = 0;
-  let inTarget = (lineIndex === 0);
-
-  for (const child of editor.childNodes) {
-    if (inTarget && child.classList && child.classList.contains('result-line')) return true;
-    if (child.nodeName === 'BR' && !child.hasAttribute('data-result')) {
-      if (inTarget) return false;
-      brCount++;
-      if (brCount === lineIndex) inTarget = true;
-    }
-  }
-  return false;
-}
-
-function placeCursorAtLine(targetLine) {
-  const sel = window.getSelection();
-  const range = document.createRange();
-
-  if (targetLine === 0) {
-    range.setStart(editor, 0);
-    range.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(range);
-    return;
-  }
-
-  let brCount = 0;
-  for (const child of editor.childNodes) {
-    if (child.nodeName === 'BR' && !child.hasAttribute('data-result')) {
-      brCount++;
-      if (brCount === targetLine) {
-        range.setStartAfter(child);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-        return;
-      }
-    }
-  }
-  focusEditor();
-}
-
-function handleEnterKey() {
-  const lineIndex = getCursorLineIndex();
-  const content = htmlToContent();
-  const lines = content.split('\n');
-
-  if (lineIndex >= lines.length) {
-    document.execCommand('insertLineBreak');
-    return;
-  }
-
-  const currentLine = lines[lineIndex].trim();
-  if (!currentLine) {
-    document.execCommand('insertLineBreak');
-    return;
-  }
-
-  const timerCmd = currentLine.match(/^timer\s+(study|read|stop|pause|resume)$/i);
-  if (timerCmd) {
-    executeTimerCommand(timerCmd[1].toLowerCase());
-    lines.splice(lineIndex, 1);
-    if (lines.length === 0) lines.push('');
-    const newContent = lines.join('\n');
-    notes[currentIndex].content = newContent;
-    notesApi.updateContent(notes[currentIndex].id, newContent);
-    editor.innerHTML = contentToHtml(newContent);
-    placeCursorAtLine(Math.min(lineIndex, lines.length - 1));
-    editor.focus();
-    return;
-  }
-
-  if (/^timer\s/i.test(currentLine)) {
-    document.execCommand('insertLineBreak');
-    return;
-  }
-
-  const vars = {};
-  for (let i = 0; i <= lineIndex; i++) {
-    const t = lines[i].trim();
-    if (!t || /^timer\s/i.test(t)) continue;
-    const a = t.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
-    if (a) {
-      const v = mathEvaluate(a[2], vars);
-      if (v !== null && isFinite(v)) vars[a[1]] = v;
-    }
-  }
-
-  let shouldEval = false;
-  const assign = currentLine.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
-  if (assign) {
-    const val = mathEvaluate(assign[2], vars);
-    shouldEval = val !== null && isFinite(val);
-  } else {
-    const hasOp = /[+\-*/%()]/.test(currentLine);
-    const isVar = /^[a-zA-Z_]\w*$/.test(currentLine) && currentLine in vars;
-    if (hasOp || isVar) {
-      const val = mathEvaluate(currentLine, vars);
-      if (val !== null && isFinite(val)) {
-        const asNum = parseFloat(currentLine);
-        shouldEval = isNaN(asNum) || val !== asNum;
-      }
-    }
-  }
-
-  if (!shouldEval) {
-    document.execCommand('insertLineBreak');
-    return;
-  }
-
-  if (!lineHasResultInDOM(lineIndex)) {
-    lines.splice(lineIndex + 1, 0, '');
-  }
-
-  const newContent = lines.join('\n');
-  notes[currentIndex].content = newContent;
-  notesApi.updateContent(notes[currentIndex].id, newContent);
-
-  editor.innerHTML = contentToHtml(newContent);
-  placeCursorAtLine(lineIndex + 1);
-  editor.focus();
 }
 
 // ── Event binding ────────────────────────
@@ -1090,11 +608,6 @@ function bindEvents() {
   fontSizeSlider.addEventListener('input', () => {
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value));
   });
-  opacitySlider.addEventListener('input', () => {
-    applyOpacityFromSlider(parseInt(opacitySlider.value));
-  });
-  searchBackdrop.addEventListener('click', closeSearch);
-
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => runSearch(searchInput.value), 80);
@@ -1118,7 +631,7 @@ function bindEvents() {
   editor.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleEnterKey();
+      document.execCommand('insertLineBreak');
     }
   });
 

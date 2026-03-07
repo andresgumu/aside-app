@@ -48,10 +48,6 @@ function createWindow() {
     path.join(__dirname, '..', 'renderer', 'index.html')
   );
 
-  const savedOpacity = settings.getSetting('window_opacity');
-  const initOpacity = savedOpacity != null ? savedOpacity : 85;
-  mainWindow.setOpacity(initOpacity / 100);
-
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
   });
@@ -97,20 +93,6 @@ app.whenReady().then(() => {
   ipcMain.handle('window:setPinned', (_event, value) => {
     pinned = !!value;
     return { pinned };
-  });
-
-  ipcMain.handle('window:show', () => {
-    if (!mainWindow) { createWindow(); return; }
-    if (!mainWindow.isVisible()) {
-      const bounds = computeWindowBounds();
-      mainWindow.setBounds(bounds);
-      mainWindow.show();
-      mainWindow.focus();
-    }
-  });
-
-  ipcMain.handle('window:setOpacity', (_event, percent) => {
-    if (mainWindow) mainWindow.setOpacity(Math.max(0.5, Math.min(1, percent / 100)));
   });
 
   ipcMain.handle('window:setHotkey', (_event, hotkey) => {

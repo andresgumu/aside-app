@@ -16,9 +16,7 @@ contextBridge.exposeInMainWorld('aside', {
   },
   window: {
     setPinned: (value) => ipcRenderer.invoke('window:setPinned', value),
-    show: () => ipcRenderer.invoke('window:show'),
     setHotkey: (hotkey) => ipcRenderer.invoke('window:setHotkey', hotkey),
     reposition: () => ipcRenderer.invoke('window:reposition'),
-    setOpacity: (percent) => ipcRenderer.invoke('window:setOpacity', percent),
   },
 });
