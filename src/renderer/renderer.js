@@ -58,6 +58,7 @@ const searchBar = document.getElementById('search-bar');
 const searchInput = document.getElementById('search-input');
 const searchResults = document.getElementById('search-results');
 const editorViewport = document.getElementById('editor-viewport');
+const noteTimestamp = document.getElementById('note-timestamp');
 const editor = document.getElementById('editor');
 const deleteBtn = document.getElementById('delete-btn');
 const themeBtn = document.getElementById('theme-btn');
@@ -345,10 +346,33 @@ function highlightTextInEditor(text) {
 
 // ── Rendering ────────────────────────────
 
+function formatRelativeTime(isoString) {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  const now = new Date();
+  const diffMs = now - d;
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffHours = Math.floor(diffMins / 60);
+  const diffDays = Math.floor(diffHours / 24);
+
+  if (diffMins < 1) return 'just now';
+  if (diffMins < 60) return `${diffMins}m ago`;
+  if (diffHours < 24) return `${diffHours}h ago`;
+  if (diffDays === 1) return 'yesterday';
+  if (diffDays < 7) return `${diffDays}d ago`;
+
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[d.getMonth()]} ${d.getDate()}`;
+}
+
 function render() {
-  if (!notes.length) return;
+  if (!notes.length) {
+    noteTimestamp.textContent = '';
+    return;
+  }
   const note = notes[currentIndex];
   editor.innerHTML = contentToHtml(note.content);
+  noteTimestamp.textContent = formatRelativeTime(note.created_at);
   updateIndicator();
 }
 

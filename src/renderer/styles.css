@@ -22,6 +22,7 @@
   --text-dim: rgba(232, 220, 200, 0.40);
   --control-hover: rgba(232, 220, 200, 0.12);
   --grid-line: rgba(232, 220, 200, 0.07);
+  --dot-color: rgba(232, 220, 200, 0.08);
   --toast-bg: #c62828;
   --timer-color: #a5d6a7;
 }
@@ -32,6 +33,7 @@
   --text-dim: rgba(45, 45, 45, 0.35);
   --control-hover: rgba(45, 45, 45, 0.08);
   --grid-line: rgba(45, 45, 45, 0.07);
+  --dot-color: rgba(45, 45, 45, 0.08);
   --toast-bg: #c62828;
   --timer-color: #2e7d32;
 }
@@ -65,7 +67,7 @@ html, body {
 #controls-wrapper {
   position: absolute;
   bottom: 0px;
-  right: 12px;
+  right: 0px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -252,6 +254,20 @@ html, body {
   overflow: hidden;
 }
 
+#note-timestamp {
+  position: absolute;
+  top: 14px;
+  left: 20px;
+  right: 20px;
+  text-align: right;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+  pointer-events: none;
+  user-select: none;
+  z-index: 5;
+}
+
 #editor,
 .editor-incoming {
   position: absolute;
@@ -266,13 +282,9 @@ html, body {
   font-weight: 500;
   caret-color: var(--text);
   background-color: var(--bg);
-  background-image: linear-gradient(
-    to bottom,
-    transparent calc(100% - 1px),
-    var(--grid-line) calc(100% - 1px)
-  );
-  background-size: 100% 1lh;
-  background-position-y: 16px;
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: 0 0;
   background-repeat: repeat;
 }
 
