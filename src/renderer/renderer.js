@@ -327,23 +327,128 @@ function updateIndicator(idx) {
   indicator.textContent = `${i + 1} / ${notes.length}`;
 }
 
+// ── HTML escape ───────────────────────────
+
+function esc(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// ── Cursor offset helpers ─────────────────
+
+function getTextOffset(container, targetNode, targetOffset) {
+  let count = 0;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node === targetNode) return count + targetOffset;
+    count += node.textContent.length;
+  }
+  return count;
+}
+
+function setTextOffset(container, target) {
+  let count = 0;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  let node;
+  while ((node = walker.nextNode())) {
+    const len = node.textContent.length;
+    if (count + len >= target) {
+      const range = document.createRange();
+      range.setStart(node, target - count);
+      range.collapse(true);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return;
+    }
+    count += len;
+  }
+  // Fallback: end of container
+  const range = document.createRange();
+  range.selectNodeContents(container);
+  range.collapse(false);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
 // ── Content ↔ HTML serialisation ─────────
+
+function renderInlineSpans(line) {
+  let i = 0;
+  let html = '';
+  while (i < line.length) {
+    // Checkbox [ ] or [x]
+    if (line[i] === '[' && i + 2 < line.length && line[i + 2] === ']') {
+      if (line[i + 1] === ' ') {
+        html += '<span class="cb" contenteditable="false"></span>';
+        i += 3; continue;
+      }
+      if (line[i + 1] === 'x') {
+        html += '<span class="cb checked" contenteditable="false"></span>';
+        i += 3; continue;
+      }
+    }
+    // Inline code `...`
+    if (line[i] === '`') {
+      const end = line.indexOf('`', i + 1);
+      if (end !== -1) {
+        const inner = esc(line.slice(i + 1, end));
+        html += `<code class="md-code"><span class="md-marker">\`</span>${inner}<span class="md-marker">\`</span></code>`;
+        i = end + 1; continue;
+      }
+    }
+    // Bold ** or __
+    if ((line[i] === '*' && line[i + 1] === '*') || (line[i] === '_' && line[i + 1] === '_')) {
+      const mk = line.slice(i, i + 2);
+      const end = line.indexOf(mk, i + 2);
+      if (end !== -1 && end > i + 2) {
+        const mkEsc = esc(mk);
+        const inner = esc(line.slice(i + 2, end));
+        html += `<strong><span class="md-marker">${mkEsc}</span>${inner}<span class="md-marker">${mkEsc}</span></strong>`;
+        i = end + 2; continue;
+      }
+    }
+    // Italic * or _ (require non-space adjacent to marker)
+    if (line[i] === '*' || line[i] === '_') {
+      const mk = line[i];
+      const end = line.indexOf(mk, i + 1);
+      if (end !== -1 && end > i + 1 && line[i + 1] !== ' ' && line[end - 1] !== ' ') {
+        const inner = esc(line.slice(i + 1, end));
+        html += `<em><span class="md-marker">${esc(mk)}</span>${inner}<span class="md-marker">${esc(mk)}</span></em>`;
+        i = end + 1; continue;
+      }
+    }
+    html += esc(line[i]);
+    i++;
+  }
+  return html;
+}
 
 function contentToHtml(text) {
   if (!text) return '';
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(
-      /\[x\]/g,
-      '<span class="cb checked" contenteditable="false"></span>'
-    )
-    .replace(
-      /\[ \]/g,
-      '<span class="cb" contenteditable="false"></span>'
-    )
-    .replace(/\n/g, '<br>');
+  return text.split('\n').map(line => {
+    if (line.startsWith('- ')) {
+      return `<span class="md-marker">- </span>${renderInlineSpans(line.slice(2))}`;
+    }
+    return renderInlineSpans(line);
+  }).join('<br>');
+}
+
+// ── Markdown re-render on input ───────────
+
+function rerenderMarkdown() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  // Only proceed when cursor is in a text node to keep offset math correct
+  if (range.startContainer.nodeType !== Node.TEXT_NODE) return;
+  const offset = getTextOffset(editor, range.startContainer, range.startOffset);
+  const content = htmlToContent();
+  const newHtml = contentToHtml(content);
+  if (editor.innerHTML === newHtml) return;
+  editor.innerHTML = newHtml;
+  setTextOffset(editor, offset);
 }
 
 function htmlToContent() {
@@ -625,13 +730,128 @@ function bindEvents() {
 
   editor.addEventListener('input', () => {
     handleCheckboxTyping();
+    rerenderMarkdown();
     debouncedSave();
   });
 
+  function getCursorContext() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+
+    const marker = document.createElement('span');
+    marker.id = 'cursor-marker';
+    range.insertNode(marker);
+
+    let out = '';
+    let cursorIndex = -1;
+
+    function walk(node) {
+      for (const child of Array.from(node.childNodes)) {
+        if (child.id === 'cursor-marker') {
+          cursorIndex = out.length;
+        } else if (child.nodeType === Node.TEXT_NODE) {
+          out += child.textContent.replace(/\u200B/g, '');
+        } else if (child.nodeName === 'BR') {
+          out += '\n';
+        } else if (child.classList && child.classList.contains('cb')) {
+          out += child.classList.contains('checked') ? '[x]' : '[ ]';
+        } else if (child.nodeType === Node.ELEMENT_NODE) {
+          const isBlock = /^(DIV|P)$/.test(child.nodeName);
+          if (isBlock && out.length > 0 && !out.endsWith('\n')) {
+            out += '\n';
+          }
+          walk(child);
+        }
+      }
+    }
+
+    walk(editor);
+
+    marker.remove();
+    editor.normalize();
+
+    return { content: out, cursorIndex };
+  }
+
   editor.addEventListener('keydown', (e) => {
+    if (e.key === 'Backspace') {
+      const sel = window.getSelection();
+      if (!sel.isCollapsed) return;
+
+      const range = sel.getRangeAt(0);
+      let container = range.startContainer;
+      let offset = range.startOffset;
+
+      if (container.nodeType === Node.TEXT_NODE) {
+        const textBefore = container.textContent.substring(0, offset);
+        if (/^[\u200B]*$/.test(textBefore)) {
+          let prev = container.previousSibling;
+          if (prev && prev.nodeType === Node.ELEMENT_NODE && prev.classList.contains('cb')) {
+            e.preventDefault();
+            prev.remove();
+            rerenderMarkdown();
+            debouncedSave();
+            return;
+          }
+        }
+      } else if (container.nodeType === Node.ELEMENT_NODE) {
+        let nodeBefore = container.childNodes[offset - 1];
+        if (nodeBefore && nodeBefore.nodeType === Node.TEXT_NODE && /^[\u200B]*$/.test(nodeBefore.textContent)) {
+          nodeBefore = nodeBefore.previousSibling;
+        }
+        if (nodeBefore && nodeBefore.nodeType === Node.ELEMENT_NODE && nodeBefore.classList.contains('cb')) {
+          e.preventDefault();
+          nodeBefore.remove();
+          rerenderMarkdown();
+          debouncedSave();
+          return;
+        }
+      }
+    }
+
     if (e.key === 'Enter') {
+      const ctx = getCursorContext();
+      if (ctx && ctx.cursorIndex !== -1) {
+        const { content, cursorIndex } = ctx;
+        let lineStart = content.lastIndexOf('\n', cursorIndex - 1);
+        lineStart = lineStart === -1 ? 0 : lineStart + 1;
+        const lineBeforeCursor = content.substring(lineStart, cursorIndex);
+        
+        const cbMatch = lineBeforeCursor.match(/^(\s*(?:-\s+)?\[[ x]\]\s*)/);
+        const listMatch = lineBeforeCursor.match(/^(\s*-\s+)/);
+
+        if (cbMatch) {
+          e.preventDefault();
+          const prefix = cbMatch[1];
+          if (lineBeforeCursor.trim() === prefix.trim()) {
+            const sel = window.getSelection();
+            sel.modify('extend', 'backward', 'lineboundary');
+            document.execCommand('delete');
+          } else {
+            document.execCommand('insertLineBreak');
+            const newPrefix = prefix.replace(/\[x\]/, '[ ]');
+            document.execCommand('insertText', false, newPrefix);
+          }
+          return;
+        } else if (listMatch) {
+          e.preventDefault();
+          const prefix = listMatch[1];
+          if (lineBeforeCursor.trim() === prefix.trim()) {
+            const sel = window.getSelection();
+            sel.modify('extend', 'backward', 'lineboundary');
+            document.execCommand('delete');
+          } else {
+            document.execCommand('insertLineBreak');
+            document.execCommand('insertText', false, prefix);
+          }
+          return;
+        }
+      }
+
       e.preventDefault();
       document.execCommand('insertLineBreak');
+      return;
     }
   });
 

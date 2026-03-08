@@ -250,6 +250,30 @@ html, body {
   border-radius: 3px;
 }
 
+/* ── Markdown inline styles ────────────── */
+
+.md-marker {
+  opacity: 0.3;
+}
+
+#editor strong,
+.editor-incoming strong {
+  font-weight: 700;
+}
+
+#editor em,
+.editor-incoming em {
+  font-style: italic;
+}
+
+code.md-code {
+  font-family: 'Courier New', Courier, monospace;
+  background: rgba(128, 128, 128, 0.15);
+  border-radius: 3px;
+  padding: 0 3px;
+  font-size: 0.85em;
+}
+
 /* ── Checkbox spans ────────────────────── */
 
 .cb {
