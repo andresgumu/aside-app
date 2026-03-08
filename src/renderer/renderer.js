@@ -1058,6 +1058,41 @@ function focusEditor() {
   sel.collapseToEnd();
 }
 
+function ensureCursorVisible() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+
+  const range = sel.getRangeAt(0).cloneRange();
+  range.collapse(false);
+
+  let rect = range.getBoundingClientRect();
+  if (rect.x === 0 && rect.y === 0 && rect.width === 0 && rect.height === 0) {
+    const span = document.createElement('span');
+    span.textContent = '\u200B';
+    range.insertNode(span);
+    rect = span.getBoundingClientRect();
+    const parent = span.parentNode;
+    parent.removeChild(span);
+    parent.normalize();
+  }
+
+  const editorRect = editor.getBoundingClientRect();
+  
+  const cursorTop = rect.top - editorRect.top + editor.scrollTop;
+  const cursorBottom = cursorTop + rect.height;
+  
+  const viewportHeight = editor.clientHeight;
+  const currentScroll = editor.scrollTop;
+  
+  const pad = 24;
+  
+  if (cursorBottom > currentScroll + viewportHeight - pad) {
+    editor.scrollTop = cursorBottom - viewportHeight + pad;
+  } else if (cursorTop < currentScroll + pad) {
+    editor.scrollTop = cursorTop - pad;
+  }
+}
+
 // ── Event binding ────────────────────────
 
 function bindEvents() {
@@ -1099,6 +1134,7 @@ function bindEvents() {
     handleCheckboxTyping();
     rerenderMarkdown();
     debouncedSave();
+    ensureCursorVisible();
   });
 
 
