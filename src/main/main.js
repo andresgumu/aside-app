@@ -33,6 +33,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     ...bounds,
     frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
     resizable: false,
     skipTaskbar: true,
     alwaysOnTop: true,
@@ -112,6 +114,13 @@ app.whenReady().then(() => {
     const bounds = computeWindowBounds();
     mainWindow.setBounds(bounds);
     return bounds;
+  });
+
+  ipcMain.handle('window:setOpacity', (_event, value) => {
+    if (mainWindow) {
+      mainWindow.setOpacity(value);
+    }
+    return { opacity: value };
   });
 
   registerGlobalHotkey();

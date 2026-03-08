@@ -39,7 +39,7 @@
 html, body {
   height: 100%;
   overflow: hidden;
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
   font-family: 'Clash Grotesk', 'Segoe UI', system-ui, sans-serif;
   font-size: var(--font-size, 24px);
@@ -53,6 +53,7 @@ html, body {
   flex-direction: column;
   height: 100%;
   position: relative;
+  background: var(--bg);
 }
 
 /* ── Controls (bottom-right panel) ─────── */
@@ -522,7 +523,7 @@ code.md-code {
   border-color: var(--text);
 }
 
-/* ── Font-size slider ──────────────────── */
+/* ── Sliders ───────────────────────────── */
 
 .slider-group {
   display: flex;
@@ -530,7 +531,7 @@ code.md-code {
   gap: 8px;
 }
 
-#font-size-slider {
+.slider-group input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
   width: 90px;
@@ -540,7 +541,7 @@ code.md-code {
   outline: none;
 }
 
-#font-size-slider::-webkit-slider-thumb {
+.slider-group input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -550,7 +551,7 @@ code.md-code {
   cursor: pointer;
 }
 
-#font-size-value {
+.slider-group span {
   font-size: 11px;
   font-weight: 500;
   color: var(--text-dim);

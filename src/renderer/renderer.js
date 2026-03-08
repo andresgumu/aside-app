@@ -39,6 +39,7 @@ let fontSize = 24;
 let hotkey = 'Alt+A';
 let windowPosition = 'bottom-right';
 let pinned = false;
+let appOpacity = 85;
 let settingsOpen = false;
 let recordingHotkey = false;
 let animating = false;
@@ -66,6 +67,8 @@ const hotkeyBtn = document.getElementById('hotkey-btn');
 const positionSelect = document.getElementById('position-select');
 const fontSizeSlider = document.getElementById('font-size-slider');
 const fontSizeValue = document.getElementById('font-size-value');
+const opacitySlider = document.getElementById('opacity-slider');
+const opacityValue = document.getElementById('opacity-value');
 
 // ── Initialisation ───────────────────────
 
@@ -75,9 +78,13 @@ async function init() {
   fontSize = settings.font_size || 24;
   hotkey = settings.global_hotkey || 'Alt+A';
   windowPosition = settings.window_position || 'bottom-right';
+  appOpacity = settings.opacity !== undefined ? settings.opacity : 85;
 
   applyTheme();
   applyFontSize();
+  // Apply initial opacity based on pinned state
+  window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
+  
   deleteBtn.innerHTML = ICON_CLOSE;
   pinBtn.innerHTML = ICON_PIN;
   settingsBtn.innerHTML = ICON_GEAR;
@@ -122,6 +129,7 @@ function togglePin() {
   pinBtn.classList.toggle('pinned', pinned);
   pinBtn.title = pinned ? 'Unpin window' : 'Pin window';
   window.aside.window.setPinned(pinned);
+  window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
 }
 
 // ── Settings overlay ─────────────────────
@@ -133,6 +141,8 @@ function openSettings() {
   positionSelect.value = windowPosition;
   fontSizeSlider.value = Math.min(Math.max(fontSize, 12), 20);
   fontSizeValue.textContent = fontSizeSlider.value + 'px';
+  opacitySlider.value = appOpacity;
+  opacityValue.textContent = appOpacity + '%';
   settingsOverlay.classList.add('visible');
 }
 
@@ -192,6 +202,15 @@ function applyFontSizeFromSlider(val) {
   applyFontSize();
   fontSizeValue.textContent = val + 'px';
   settingsApi.set('font_size', val);
+}
+
+function applyOpacityFromSlider(val) {
+  appOpacity = val;
+  opacityValue.textContent = val + '%';
+  settingsApi.set('opacity', val);
+  if (!pinned) {
+    window.aside.window.setOpacity(val / 100);
+  }
 }
 
 // ── Search ───────────────────────────────
@@ -900,7 +919,10 @@ function bindEvents() {
     applyPosition(positionSelect.value);
   });
   fontSizeSlider.addEventListener('input', () => {
-    applyFontSizeFromSlider(parseInt(fontSizeSlider.value));
+    applyFontSizeFromSlider(parseInt(fontSizeSlider.value, 10));
+  });
+  opacitySlider.addEventListener('input', () => {
+    applyOpacityFromSlider(parseInt(opacitySlider.value, 10));
   });
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
