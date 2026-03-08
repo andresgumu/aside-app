@@ -17,7 +17,7 @@ const POSITION_MAP = {
 
 function computeWindowBounds() {
   const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
-  const ww = Math.floor(sw * 0.20);
+  const ww = Math.floor(sw * 0.24);
   const wh = Math.floor(sh * 0.50);
 
   const posKey = settings.getSetting('window_position') || 'bottom-right';
