@@ -49,6 +49,8 @@ let toastTimer = null;
 let searchTimer = null;
 let timerInterval = null;
 let timerState = null;
+let swipeAccumulator = 0;
+let lastSwipeTime = 0;
 
 // ── DOM refs ─────────────────────────────
 
@@ -1250,6 +1252,33 @@ function bindEvents() {
 
   window.addEventListener('focus', () => {
     focusEditor();
+  });
+
+  window.addEventListener('wheel', (e) => {
+    if (settingsOpen || searchOpen || animating) return;
+
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 0) {
+      const now = Date.now();
+      if (now - lastSwipeTime < 300) {
+        swipeAccumulator = 0;
+        return;
+      }
+
+      swipeAccumulator += e.deltaX;
+
+      const swipeThreshold = 100;
+      if (Math.abs(swipeAccumulator) > swipeThreshold) {
+        if (swipeAccumulator > 0) {
+          navigate(1);
+        } else {
+          navigate(-1);
+        }
+        swipeAccumulator = 0;
+        lastSwipeTime = now;
+      }
+    } else {
+      swipeAccumulator = 0;
+    }
   });
 }
 

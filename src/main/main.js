@@ -9,10 +9,10 @@ let mainWindow = null;
 let pinned = false;
 
 const POSITION_MAP = {
-  'bottom-right': (sw, sh, ww, wh) => ({ x: sw - ww, y: sh - wh }),
-  'bottom-left': (_sw, sh, _ww, wh) => ({ x: 0, y: sh - wh }),
-  'top-right': (sw, _sh, ww) => ({ x: sw - ww, y: 0 }),
-  'top-left': () => ({ x: 0, y: 0 }),
+  'bottom-right': (sw, sh, ww, wh) => ({ x: sw - ww - 25, y: sh - wh - 25 }),
+  'bottom-left': (_sw, sh, _ww, wh) => ({ x: 25, y: sh - wh - 25 }),
+  'top-right': (sw, _sh, ww) => ({ x: sw - ww - 25, y: 25 }),
+  'top-left': () => ({ x: 25, y: 25 }),
 };
 
 function computeWindowBounds() {
