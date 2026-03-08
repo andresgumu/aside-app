@@ -251,7 +251,7 @@ html, body {
 .editor-incoming {
   position: absolute;
   inset: 0;
-  padding: 16px 52px 8px 20px;
+  padding: 16px 20px 8px 20px;
   outline: none;
   overflow-x: hidden;
   word-wrap: break-word;
@@ -532,6 +532,7 @@ code.md-code {
 
 #font-size-slider {
   -webkit-appearance: none;
+  appearance: none;
   width: 90px;
   height: 4px;
   background: var(--text-dim);
@@ -541,6 +542,7 @@ code.md-code {
 
 #font-size-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
+  appearance: none;
   width: 14px;
   height: 14px;
   border-radius: 50%;
