@@ -123,6 +123,17 @@ app.whenReady().then(() => {
     return { opacity: value };
   });
 
+  ipcMain.handle('window:show', () => {
+    if (mainWindow) {
+      if (!mainWindow.isVisible()) {
+        const bounds = computeWindowBounds();
+        mainWindow.setBounds(bounds);
+      }
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
   registerGlobalHotkey();
   createWindow();
 });

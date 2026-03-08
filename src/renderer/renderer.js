@@ -47,6 +47,8 @@ let searchOpen = false;
 let saveTimer = null;
 let toastTimer = null;
 let searchTimer = null;
+let timerInterval = null;
+let timerState = null;
 
 // ── DOM refs ─────────────────────────────
 
@@ -60,6 +62,7 @@ const themeBtn = document.getElementById('theme-btn');
 const pinBtn = document.getElementById('pin-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const indicator = document.getElementById('indicator');
+const timerUi = document.getElementById('timer-ui');
 const controlsTrigger = document.getElementById('controls-trigger');
 const toastEl = document.getElementById('toast');
 const settingsOverlay = document.getElementById('settings-overlay');
@@ -627,7 +630,10 @@ function contentToHtml(text) {
   const vars = {};
   return text.split('\n').map(line => {
     let out = '';
-    if (line.startsWith('- ')) {
+    const trimmed = line.trim();
+    if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
+      out = `<span class="timer-command">${esc(line)}</span>`;
+    } else if (line.startsWith('- ')) {
       out = `<span class="md-marker">- </span>${renderInlineSpans(line.slice(2))}`;
     } else {
       out = renderInlineSpans(line);
@@ -886,11 +892,135 @@ function animateSlide(direction, newHtml, onComplete) {
 
 // ── Toast ────────────────────────────────
 
-function showToast(message) {
+function showToast(message, action = null) {
   clearTimeout(toastTimer);
-  toastEl.textContent = message;
+  toastEl.innerHTML = '';
+  toastEl.appendChild(document.createTextNode(message));
+  if (action) {
+    const btn = document.createElement('button');
+    btn.textContent = action.text;
+    btn.onclick = () => {
+      toastEl.classList.remove('visible');
+      action.onClick();
+    };
+    toastEl.appendChild(btn);
+  }
   toastEl.classList.add('visible');
-  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 2000);
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), action && action.duration ? action.duration : 2000);
+}
+
+// ── Pomodoro Timer ───────────────────────
+
+function pulseBorder() {
+  window.aside.window.show();
+  const appEl = document.getElementById('app');
+  appEl.classList.remove('timer-pulse');
+  void appEl.offsetWidth; // force reflow
+  appEl.classList.add('timer-pulse');
+  setTimeout(() => appEl.classList.remove('timer-pulse'), 1500);
+}
+
+function updateTimerUI() {
+  const footerCenter = document.getElementById('footer-center');
+  if (!timerState) {
+    footerCenter.classList.remove('timer-active');
+    timerUi.textContent = '';
+    return;
+  }
+  
+  footerCenter.classList.add('timer-active');
+  
+  if (timerState.paused) timerUi.classList.add('paused');
+  else timerUi.classList.remove('paused');
+  
+  const m = Math.floor(timerState.remaining / 60);
+  let s = timerState.remaining % 60;
+  if (s < 10) s = '0' + s;
+  
+  timerUi.textContent = `${m}:${s}`;
+}
+
+function startTimer(mode) {
+  if (timerState && !timerState.paused && timerInterval) return;
+  if (timerInterval) clearInterval(timerInterval);
+  
+  const totalSecs = mode === 'study' ? 55 * 60 : 30 * 60;
+  
+  timerState = {
+    mode,
+    phase: mode === 'study' ? 'work' : 'read',
+    total: totalSecs,
+    remaining: totalSecs,
+    paused: false
+  };
+  
+  updateTimerUI();
+  timerInterval = setInterval(timerTick, 1000);
+}
+
+function stopTimer() {
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = null;
+  timerState = null;
+  updateTimerUI();
+}
+
+function pauseTimer() {
+  if (timerState && !timerState.paused) {
+    timerState.paused = true;
+    updateTimerUI();
+  }
+}
+
+function resumeTimer() {
+  if (timerState && timerState.paused) {
+    timerState.paused = false;
+    updateTimerUI();
+  }
+}
+
+function timerTick() {
+  if (!timerState || timerState.paused) return;
+  timerState.remaining--;
+  updateTimerUI();
+  
+  if (timerState.remaining <= 0) {
+    if (timerState.mode === 'study') {
+      if (timerState.phase === 'work') {
+        pulseBorder();
+        showToast('break started');
+        timerState.phase = 'break';
+        timerState.total = 5 * 60;
+        timerState.remaining = 5 * 60;
+        updateTimerUI();
+      } else if (timerState.phase === 'break') {
+        pulseBorder();
+        stopTimer();
+        showToast('break over — start another session?', {
+          text: 'Start',
+          onClick: () => startTimer('study'),
+          duration: 10000
+        });
+      }
+    } else if (timerState.mode === 'read') {
+      pulseBorder();
+      stopTimer();
+    }
+  }
+}
+
+function handleTimerCommand(cmd) {
+  if (cmd === 'timer study') {
+    if (!timerState) startTimer('study');
+  } else if (cmd === 'timer read') {
+    if (!timerState) startTimer('read');
+  } else if (cmd === 'timer stop') {
+    stopTimer();
+  } else if (cmd === 'timer pause') {
+    pauseTimer();
+  } else if (cmd === 'timer resume') {
+    resumeTimer();
+  }
 }
 
 // ── Focus helper ─────────────────────────
@@ -991,6 +1121,18 @@ function bindEvents() {
         lineStart = lineStart === -1 ? 0 : lineStart + 1;
         const lineBeforeCursor = content.substring(lineStart, cursorIndex);
         
+        const timerMatch = lineBeforeCursor.trim().match(/^timer (study|read|stop|pause|resume)$/);
+        if (timerMatch) {
+          e.preventDefault();
+          const cmd = timerMatch[0];
+          const newContent = content.substring(0, lineStart) + content.substring(cursorIndex);
+          editor.innerHTML = contentToHtml(newContent);
+          setTextOffset(editor, lineStart);
+          debouncedSave();
+          handleTimerCommand(cmd);
+          return;
+        }
+
         const cbMatch = lineBeforeCursor.match(/^(\s*(?:-\s+)?\[[ x]\]\s*)/);
         const listMatch = lineBeforeCursor.match(/^(\s*-\s+)/);
 

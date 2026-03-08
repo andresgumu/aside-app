@@ -23,6 +23,7 @@
   --control-hover: rgba(232, 220, 200, 0.12);
   --grid-line: rgba(232, 220, 200, 0.07);
   --toast-bg: #c62828;
+  --timer-color: #a5d6a7;
 }
 
 [data-theme="light"] {
@@ -32,6 +33,7 @@
   --control-hover: rgba(45, 45, 45, 0.08);
   --grid-line: rgba(45, 45, 45, 0.07);
   --toast-bg: #c62828;
+  --timer-color: #2e7d32;
 }
 
 /* ── Base ──────────────────────────────── */
@@ -370,6 +372,23 @@ code.md-code {
   font-weight: 600;
 }
 
+.timer-command {
+  color: var(--timer-color);
+  font-weight: 700;
+}
+
+@keyframes border-pulse {
+  0% { box-shadow: inset 0 0 0 0 transparent; }
+  25% { box-shadow: inset 0 0 0 2px rgba(255, 60, 60, 0.8); }
+  50% { box-shadow: inset 0 0 0 0 transparent; }
+  75% { box-shadow: inset 0 0 0 2px rgba(255, 60, 60, 0.8); }
+  100% { box-shadow: inset 0 0 0 0 transparent; }
+}
+
+#app.timer-pulse {
+  animation: border-pulse 1.5s ease-out;
+}
+
 /* ── Footer / indicator ────────────────── */
 
 #footer {
@@ -379,15 +398,65 @@ code.md-code {
   min-height: 40px; /* give footer enough height/structure for absolute items */
 }
 
-#indicator {
+#footer-center {
   position: absolute;
   left: 50%;
+  bottom: 12px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transform: translateX(-50%);
-  bottom: 14px;
   font-size: 11px;
+  font-weight: 500;
   color: var(--text-dim);
   letter-spacing: 0.5px;
-  font-weight: 500;
+  white-space: nowrap;
+}
+
+#timer-container {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  max-width: 0;
+  transition: max-width 300ms cubic-bezier(0.4, 0, 0.2, 1) 200ms;
+}
+.timer-active #timer-container {
+  max-width: 60px;
+  transition: max-width 300ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
+}
+
+#timer-divider {
+  width: 1px;
+  height: 10px;
+  background: var(--grid-line);
+  margin: 0 8px;
+  opacity: 0;
+  transition: opacity 150ms ease 100ms;
+}
+.timer-active #timer-divider {
+  opacity: 1;
+  transition: opacity 200ms ease 150ms;
+}
+
+#timer-ui {
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 150ms ease 0ms;
+  min-width: 32px;
+}
+.timer-active #timer-ui {
+  opacity: 1;
+  transition: opacity 200ms ease 300ms;
+}
+
+#timer-ui.paused {
+  animation: timer-pause-blink 2s infinite ease-in-out;
+}
+@keyframes timer-pause-blink {
+  0% { opacity: 1; }
+  50% { opacity: 0.3; }
+  100% { opacity: 1; }
 }
 
 /* ── Toast ─────────────────────────────── */
@@ -411,6 +480,24 @@ code.md-code {
 
 #toast.visible {
   display: block;
+}
+
+#toast button {
+  margin-left: 12px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: white;
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  transition: background 150ms ease;
+}
+
+#toast button:hover {
+  background: rgba(255, 255, 255, 0.35);
 }
 
 /* ── Settings overlay ──────────────────── */

@@ -19,5 +19,6 @@ contextBridge.exposeInMainWorld('aside', {
     setHotkey: (hotkey) => ipcRenderer.invoke('window:setHotkey', hotkey),
     reposition: () => ipcRenderer.invoke('window:reposition'),
     setOpacity: (value) => ipcRenderer.invoke('window:setOpacity', value),
+    show: () => ipcRenderer.invoke('window:show'),
   },
 });
