@@ -26,6 +26,10 @@ const ICON_GEAR = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
   <path d="m6.7.8h2.6l.2 2a5 5 0 011.3.8l1.7-.9 1.3 2.2-1.5 1.2a5 5 0 010 1.8l1.5 1.2-1.3 2.2-1.7-.9a5 5 0 01-1.3.8l-.2 2H6.7l-.2-2a5 5 0 01-1.3-.8l-1.7.9-1.3-2.2 1.5-1.2a5 5 0 010-1.8L2.2 5.9l1.3-2.2 1.7.9a5 5 0 011.3-.8z"/>
   <circle cx="8" cy="8" r="2"/></svg>`;
 
+const ICON_MENU = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+  stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+  <path d="M2 4h12M2 8h12M2 12h12"/></svg>`;
+
 // ── State ────────────────────────────────
 
 let notes = [];
@@ -55,6 +59,7 @@ const themeBtn = document.getElementById('theme-btn');
 const pinBtn = document.getElementById('pin-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const indicator = document.getElementById('indicator');
+const controlsTrigger = document.getElementById('controls-trigger');
 const toastEl = document.getElementById('toast');
 const settingsOverlay = document.getElementById('settings-overlay');
 const hotkeyBtn = document.getElementById('hotkey-btn');
@@ -76,6 +81,7 @@ async function init() {
   deleteBtn.innerHTML = ICON_CLOSE;
   pinBtn.innerHTML = ICON_PIN;
   settingsBtn.innerHTML = ICON_GEAR;
+  controlsTrigger.innerHTML = ICON_MENU;
 
   notes = await notesApi.getAll();
 

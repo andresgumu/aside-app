@@ -55,16 +55,64 @@ html, body {
   position: relative;
 }
 
-/* ── Controls (top-right) ──────────────── */
+/* ── Controls (bottom-right panel) ─────── */
 
-#controls {
+#controls-wrapper {
   position: absolute;
-  top: 12px;
+  bottom: 0px;
   right: 12px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
   z-index: 10;
+  padding: 15px 15px 12px; /* Extra padded logical bounds so mouse movements don't slip */
+}
+
+#controls-trigger {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 0;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+#controls-trigger:hover,
+#controls-wrapper:hover #controls-trigger {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+#controls {
+  position: absolute;
+  bottom: 100%; /* Just above the padded wrapper inner rect */
+  left: 50%;
+  transform: translateX(-50%) translateY(10px) scale(0.95);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: -10px; /* offset slightly down into padding so it touches trigger */
+  background: var(--bg);
+  border: 1px solid var(--grid-line);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: bottom center;
+  transition: opacity 250ms ease, transform 250ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+#controls-wrapper:hover #controls {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scale(1);
 }
 
 #controls button {
@@ -79,6 +127,7 @@ html, body {
   color: var(--text-dim);
   cursor: pointer;
   padding: 0;
+  transition: background 150ms ease, color 150ms ease;
 }
 
 #controls button:hover {
@@ -86,6 +135,7 @@ html, body {
   color: var(--text);
 }
 
+#controls-trigger svg,
 #controls button svg {
   pointer-events: none;
 }
@@ -322,12 +372,17 @@ code.md-code {
 /* ── Footer / indicator ────────────────── */
 
 #footer {
+  position: relative;
   padding: 8px 20px 14px;
-  text-align: center;
   user-select: none;
+  min-height: 40px; /* give footer enough height/structure for absolute items */
 }
 
 #indicator {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
   font-size: 11px;
   color: var(--text-dim);
   letter-spacing: 0.5px;

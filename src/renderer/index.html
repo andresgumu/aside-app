@@ -13,12 +13,7 @@
       <input id="search-input" type="text" placeholder="Search notes…" spellcheck="false">
       <div id="search-results"></div>
     </div>
-    <div id="controls">
-      <button id="delete-btn" title="Delete note"></button>
-      <button id="theme-btn" title="Toggle theme"></button>
-      <button id="pin-btn" title="Pin window"></button>
-      <button id="settings-btn" title="Settings"></button>
-    </div>
+
     <div id="editor-viewport">
       <div id="editor" contenteditable="true" spellcheck="true"></div>
     </div>
@@ -51,6 +46,15 @@
     </div>
     <div id="footer">
       <span id="indicator"></span>
+      <div id="controls-wrapper">
+        <div id="controls">
+          <button id="delete-btn" title="Delete note"></button>
+          <button id="theme-btn" title="Toggle theme"></button>
+          <button id="pin-btn" title="Pin window"></button>
+          <button id="settings-btn" title="Settings"></button>
+        </div>
+        <button id="controls-trigger" title="Menu"></button>
+      </div>
     </div>
     <div id="toast"></div>
   </div>
