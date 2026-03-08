@@ -335,38 +335,112 @@ function esc(s) {
 
 // ── Cursor offset helpers ─────────────────
 
-function getTextOffset(container, targetNode, targetOffset) {
-  let count = 0;
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-  let node;
-  while ((node = walker.nextNode())) {
-    if (node === targetNode) return count + targetOffset;
-    count += node.textContent.length;
+function getCursorContext() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+
+  const marker = document.createElement('span');
+  marker.id = 'cursor-marker';
+  range.insertNode(marker);
+
+  let out = '';
+  let cursorIndex = -1;
+
+  function walk(node) {
+    for (const child of Array.from(node.childNodes)) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
+      if (child.id === 'cursor-marker') {
+        cursorIndex = out.length;
+      } else if (child.nodeType === Node.TEXT_NODE) {
+        out += child.textContent.replace(/\u200B/g, '');
+      } else if (child.nodeName === 'BR') {
+        out += '\n';
+      } else if (child.classList && child.classList.contains('cb')) {
+        out += child.classList.contains('checked') ? '[x]' : '[ ]';
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const isBlock = /^(DIV|P)$/.test(child.nodeName);
+        if (isBlock && out.length > 0 && !out.endsWith('\n')) out += '\n';
+        walk(child);
+      }
+    }
   }
-  return count;
+
+  walk(editor);
+  marker.remove();
+  editor.normalize();
+  return { content: out, cursorIndex };
+}
+
+function getTextOffset() {
+  const ctx = getCursorContext();
+  return ctx ? ctx.cursorIndex : 0;
 }
 
 function setTextOffset(container, target) {
   let count = 0;
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
-  let node;
-  while ((node = walker.nextNode())) {
-    const len = node.textContent.length;
-    if (count + len >= target) {
-      const range = document.createRange();
-      range.setStart(node, target - count);
-      range.collapse(true);
-      const sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-      return;
+  let found = false;
+  let range = document.createRange();
+
+  function walk(node) {
+    if (found) return;
+    for (const child of Array.from(node.childNodes)) {
+      if (found) return;
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
+      
+      if (child.nodeType === Node.TEXT_NODE) {
+        const text = child.textContent;
+        let logicalLen = 0;
+        for (let i = 0; i < text.length; i++) if (text[i] !== '\u200B') logicalLen++;
+        
+        if (count + logicalLen >= target) {
+          let desired = target - count;
+          let logical = 0;
+          let rawIdx = 0;
+          while (logical < desired && rawIdx < text.length) {
+            if (text[rawIdx] !== '\u200B') logical++;
+            rawIdx++;
+          }
+          range.setStart(child, rawIdx);
+          range.collapse(true);
+          found = true;
+          return;
+        }
+        count += logicalLen;
+      } else if (child.nodeName === 'BR') {
+        if (count + 1 > target) {
+          range.setStartBefore(child);
+          range.collapse(true);
+          found = true;
+          return;
+        } else if (count + 1 === target) {
+          range.setStartAfter(child);
+          range.collapse(true);
+          found = true;
+          return;
+        }
+        count += 1;
+      } else if (child.classList && child.classList.contains('cb')) {
+        let len = 3; // [ ] or [x]
+        if (count + len >= target) {
+          range.setStartAfter(child);
+          range.collapse(true);
+          found = true;
+          return;
+        }
+        count += len;
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        walk(child);
+      }
     }
-    count += len;
   }
-  // Fallback: end of container
-  const range = document.createRange();
-  range.selectNodeContents(container);
-  range.collapse(false);
+
+  walk(container);
+  if (!found) {
+    range.selectNodeContents(container);
+    range.collapse(false);
+  }
+  
   const sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
@@ -425,13 +499,121 @@ function renderInlineSpans(line) {
   return html;
 }
 
+function evaluateExpression(expr, vars = {}) {
+  const tokens = expr.match(/\d+\.\d+|\d+|[a-zA-Z_][a-zA-Z0-9_]*|[+\-*/%()]/g);
+  if (!tokens || tokens.join('').length !== expr.replace(/\s+/g, '').length) return null;
+
+  let pos = 0;
+
+  function parsePrimary() {
+    if (pos >= tokens.length) throw new Error('EOF');
+    let sign = 1;
+    while (pos < tokens.length && (tokens[pos] === '-' || tokens[pos] === '+')) {
+      if (tokens[pos] === '-') sign *= -1;
+      pos++;
+    }
+
+    if (pos >= tokens.length) throw new Error('EOF');
+    const token = tokens[pos++];
+    if (token === '(') {
+      const val = parseExpression();
+      if (pos >= tokens.length || tokens[pos++] !== ')') throw new Error('Missing )');
+      return sign * val;
+    }
+
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(token)) {
+      if (token in vars) return sign * vars[token];
+      throw new Error('Undefined var');
+    }
+
+    const num = parseFloat(token);
+    if (isNaN(num)) throw new Error('NaN');
+    return sign * num;
+  }
+
+  function parseMultiplicative() {
+    let left = parsePrimary();
+    while (pos < tokens.length && ['*', '/', '%'].includes(tokens[pos])) {
+      const op = tokens[pos++];
+      const right = parsePrimary();
+      if (op === '*') left *= right;
+      else if (op === '/') left /= right;
+      else if (op === '%') left %= right;
+    }
+    return left;
+  }
+
+  function parseExpression() {
+    let left = parseMultiplicative();
+    while (pos < tokens.length && ['+', '-'].includes(tokens[pos])) {
+      const op = tokens[pos++];
+      const right = parseMultiplicative();
+      if (op === '+') left += right;
+      else if (op === '-') left -= right;
+    }
+    return left;
+  }
+
+  try {
+    const result = parseExpression();
+    if (pos < tokens.length) return null;
+    if (!isFinite(result)) return null;
+    return Number.isInteger(result) ? result : parseFloat(result.toFixed(4));
+  } catch (e) {
+    return null;
+  }
+}
+
+function evaluateLineMath(line, vars) {
+  const trimmed = line.trim();
+  if (trimmed.startsWith('- ')) return null;
+  if (/^(\s*(?:-\s+)?\[[ x]\]\s*)/.test(line)) return null;
+  if (trimmed.includes('`')) return null;
+  if (/\*[^*]+\*/.test(line) || /_[^_]+_/.test(line)) return null;
+  if (trimmed.startsWith('timer ')) return null;
+
+  let expr = trimmed;
+  let varName = null;
+  const eqIndex = trimmed.indexOf('=');
+  
+  if (eqIndex !== -1 && eqIndex === trimmed.lastIndexOf('=')) {
+    const left = trimmed.substring(0, eqIndex).trim();
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(left)) {
+      varName = left;
+      expr = trimmed.substring(eqIndex + 1).trim();
+    }
+  }
+
+  const noSpace = expr.replace(/\s+/g, '');
+  if (!noSpace) return null;
+  
+  if (!varName && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(noSpace)) return null;
+
+  const result = evaluateExpression(expr, vars);
+  if (result !== null) {
+    if (varName) vars[varName] = result;
+    return result;
+  }
+  return null;
+}
+
 function contentToHtml(text) {
   if (!text) return '';
+  const vars = {};
   return text.split('\n').map(line => {
+    let out = '';
     if (line.startsWith('- ')) {
-      return `<span class="md-marker">- </span>${renderInlineSpans(line.slice(2))}`;
+      out = `<span class="md-marker">- </span>${renderInlineSpans(line.slice(2))}`;
+    } else {
+      out = renderInlineSpans(line);
     }
-    return renderInlineSpans(line);
+
+    const mathResult = evaluateLineMath(line, vars);
+    if (mathResult !== null) {
+      out += `<span class="math-result" contenteditable="false">→ ${mathResult}</span>`;
+    }
+    
+    return out;
   }).join('<br>');
 }
 
@@ -441,9 +623,7 @@ function rerenderMarkdown() {
   const sel = window.getSelection();
   if (!sel.rangeCount) return;
   const range = sel.getRangeAt(0);
-  // Only proceed when cursor is in a text node to keep offset math correct
-  if (range.startContainer.nodeType !== Node.TEXT_NODE) return;
-  const offset = getTextOffset(editor, range.startContainer, range.startOffset);
+  const offset = getTextOffset();
   const content = htmlToContent();
   const newHtml = contentToHtml(content);
   if (editor.innerHTML === newHtml) return;
@@ -456,6 +636,9 @@ function htmlToContent() {
 
   function walk(node) {
     for (const child of node.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) {
+        continue;
+      }
       if (child.nodeType === Node.TEXT_NODE) {
         out += child.textContent.replace(/\u200B/g, '');
       } else if (child.nodeName === 'BR') {
@@ -734,45 +917,7 @@ function bindEvents() {
     debouncedSave();
   });
 
-  function getCursorContext() {
-    const sel = window.getSelection();
-    if (!sel.rangeCount) return null;
-    const range = sel.getRangeAt(0);
 
-    const marker = document.createElement('span');
-    marker.id = 'cursor-marker';
-    range.insertNode(marker);
-
-    let out = '';
-    let cursorIndex = -1;
-
-    function walk(node) {
-      for (const child of Array.from(node.childNodes)) {
-        if (child.id === 'cursor-marker') {
-          cursorIndex = out.length;
-        } else if (child.nodeType === Node.TEXT_NODE) {
-          out += child.textContent.replace(/\u200B/g, '');
-        } else if (child.nodeName === 'BR') {
-          out += '\n';
-        } else if (child.classList && child.classList.contains('cb')) {
-          out += child.classList.contains('checked') ? '[x]' : '[ ]';
-        } else if (child.nodeType === Node.ELEMENT_NODE) {
-          const isBlock = /^(DIV|P)$/.test(child.nodeName);
-          if (isBlock && out.length > 0 && !out.endsWith('\n')) {
-            out += '\n';
-          }
-          walk(child);
-        }
-      }
-    }
-
-    walk(editor);
-
-    marker.remove();
-    editor.normalize();
-
-    return { content: out, cursorIndex };
-  }
 
   editor.addEventListener('keydown', (e) => {
     if (e.key === 'Backspace') {
@@ -845,6 +990,27 @@ function bindEvents() {
             document.execCommand('insertLineBreak');
             document.execCommand('insertText', false, prefix);
           }
+          return;
+        }
+
+        const isMathLine = (() => {
+          let vars = {};
+          const linesBefore = content.substring(0, lineStart).split('\n');
+          for (const l of linesBefore) evaluateLineMath(l, vars);
+          return evaluateLineMath(lineBeforeCursor, vars) !== null;
+        })();
+
+        const lineAfterCursorEnd = content.indexOf('\n', cursorIndex);
+        const lineAfterCursor = lineAfterCursorEnd === -1 
+          ? content.substring(cursorIndex)
+          : content.substring(cursorIndex, lineAfterCursorEnd);
+        
+        if (isMathLine && lineAfterCursor.trim() === '') {
+          e.preventDefault();
+          const newContent = content.substring(0, cursorIndex) + '\n\n' + content.substring(cursorIndex);
+          editor.innerHTML = contentToHtml(newContent);
+          setTextOffset(editor, cursorIndex + 2);
+          debouncedSave();
           return;
         }
       }
