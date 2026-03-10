@@ -92,6 +92,12 @@ app.whenReady().then(() => {
   ipc.register();
   notes.ensureAtLeastOneNote();
 
+  // Natively register the app to launch on system startup
+  app.setLoginItemSettings({
+    openAtLogin: true,
+    args: [app.getAppPath()]
+  });
+
   ipcMain.handle('window:setPinned', (_event, value) => {
     pinned = !!value;
     return { pinned };
