@@ -22,6 +22,7 @@
   --bg: #1E1E1E;
   --text: #E8DCC8;
   --secondary: #358600;
+  --secondary-rgb: 53, 134, 0;
   --tertiary: #2A520F;
   --text-dim: color-mix(in srgb, var(--text) 40%, transparent);
   --control-hover: color-mix(in srgb, var(--text) 12%, transparent);
@@ -40,6 +41,7 @@
   --bg: #F2E8D5;
   --text: #2D2D2D;
   --secondary: #4A8C2A;
+  --secondary-rgb: 74, 140, 42;
   --tertiary: #3D7222;
   --text-dim: color-mix(in srgb, var(--text) 35%, transparent);
   --control-hover: color-mix(in srgb, var(--text) 8%, transparent);
@@ -347,6 +349,20 @@ body.is-pinned #app::before {
 
 /* ── Search overlay ───────────────────── */
 
+@keyframes search-glow-breathe {
+  0% {
+    box-shadow: 0 0 4px 1px transparent, 0 0 12px 3px transparent;
+  }
+
+  50% {
+    box-shadow: 0 0 4px 1px rgba(var(--secondary-rgb), 0.4), 0 0 12px 3px rgba(var(--secondary-rgb), 0.1);
+  }
+
+  100% {
+    box-shadow: 0 0 4px 1px transparent, 0 0 12px 3px transparent;
+  }
+}
+
 #search-overlay {
   position: absolute;
   inset: 0;
@@ -368,12 +384,12 @@ body.is-pinned #app::before {
   -webkit-backdrop-filter: blur(3px);
 }
 
-/* Floating card */
+/* Floating card — spotlight mode (large windows) */
 #search-container {
-  margin-top: 15%;
-  width: 45%;
+  margin-top: 35%;
+  width: 52%;
   min-width: 200px;
-  max-width: 500px;
+  max-width: 520px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--bg) 92%, var(--text) 8%);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
@@ -386,19 +402,21 @@ body.is-pinned #app::before {
 #search-overlay.visible #search-container {
   transform: scale(1);
   opacity: 1;
+  animation: search-glow-breathe 3.5s ease-in-out infinite;
 }
 
-/* Compact mode: narrow windows */
+/* Compact mode: narrow windows (corner presets) */
 #search-container.compact {
-  margin-top: 12px;
+  margin-top: 10px;
   width: 88%;
   max-width: none;
 }
 
+/* Spotlight mode input — sleek */
 #search-input {
   display: block;
   width: 100%;
-  padding: 14px 18px;
+  padding: 11px 18px;
   background: transparent;
   border: none;
   color: var(--text);
@@ -406,6 +424,12 @@ body.is-pinned #app::before {
   font-size: 14px;
   font-weight: 500;
   outline: none;
+}
+
+/* Compact mode input — lighter */
+#search-container.compact #search-input {
+  padding: 8px 14px;
+  font-size: 13px;
 }
 
 #search-input::placeholder {
@@ -426,7 +450,7 @@ body.is-pinned #app::before {
 }
 
 .search-result {
-  padding: 9px 18px;
+  padding: 8px 18px;
   cursor: pointer;
   font-size: 12px;
   line-height: 1.5;
@@ -434,6 +458,11 @@ body.is-pinned #app::before {
   overflow: hidden;
   text-overflow: ellipsis;
   transition: background 100ms ease;
+}
+
+#search-container.compact .search-result {
+  padding: 6px 14px;
+  font-size: 11px;
 }
 
 .search-result:hover {
