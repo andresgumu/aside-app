@@ -203,15 +203,31 @@ body.is-pinned #app::before {
   transform: rotate(0deg);
 }
 
-/* ── Tint Selector ─────────────────────── */
+/* ── Tint Picker ─────────────────────── */
 
-.tint-selector {
+#tint-picker {
+  position: absolute;
+  right: calc(100% - 15px);
+  /* Position completely to the left of the wrapper padded bounds */
+  bottom: 15px;
+  /* Align with the bottom of the wrapper */
   display: flex;
-  gap: 6px;
-  justify-content: center;
-  padding: 8px 4px 4px 4px;
-  margin-top: 4px;
-  border-top: 1px solid var(--control-hover);
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 20px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+#tint-picker.open {
+  pointer-events: auto;
+  opacity: 1;
 }
 
 .tint-circle {
@@ -222,14 +238,70 @@ body.is-pinned #app::before {
   border: 1.5px solid transparent;
   transition: transform 150ms ease, border-color 150ms ease;
   position: relative;
+  transform: scale(0);
+}
+
+#tint-picker.open .tint-circle {
+  transform: scale(1);
+}
+
+/* Staggered entry from right (closest to button) to left */
+#tint-picker.open .tint-circle:nth-child(6) {
+  transition-delay: 0ms;
+}
+
+#tint-picker.open .tint-circle:nth-child(5) {
+  transition-delay: 30ms;
+}
+
+#tint-picker.open .tint-circle:nth-child(4) {
+  transition-delay: 60ms;
+}
+
+#tint-picker.open .tint-circle:nth-child(3) {
+  transition-delay: 90ms;
+}
+
+#tint-picker.open .tint-circle:nth-child(2) {
+  transition-delay: 120ms;
+}
+
+#tint-picker.open .tint-circle:nth-child(1) {
+  transition-delay: 150ms;
 }
 
 .tint-circle:hover {
-  transform: scale(1.15);
+  transform: scale(1.15) !important;
 }
 
 .tint-circle.active {
-  border-color: var(--text);
+  border-color: var(--secondary);
+}
+
+/* "None" option */
+.tint-none {
+  background: transparent;
+  border: 1.5px solid var(--text-dim) !important;
+}
+
+.tint-none::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 1.5px;
+  background-color: var(--text-dim);
+  transform: translate(-50%, -50%) rotate(-45deg);
+  border-radius: 1px;
+}
+
+.tint-none.active {
+  border-color: var(--text) !important;
+}
+
+.tint-none.active::after {
+  background-color: var(--text);
 }
 
 /* Color definitions for the selector bubbles - fully opaque matching the mix */

@@ -30,6 +30,14 @@ const ICON_MENU = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
   <path d="M2 4h12M2 8h12M2 12h12"/></svg>`;
 
+const ICON_PALETTE = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+  stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 15.5c-4.14 0-7.5-3.36-7.5-7.5S3.86.5 8 .5s7.5 3.36 7.5 7.5c0 1.93-1.57 3.5-3.5 3.5h-1c-.55 0-1 .45-1 1 0 .28.11.53.29.71.18.18.29.43.29.71 0 .83-.67 1.5-1.5 1.5z"/>
+  <circle cx="4.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+  <circle cx="7.5" cy="4" r="1" fill="currentColor" stroke="none"/>
+  <circle cx="11.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+</svg>`;
+
 // ── State ────────────────────────────────
 
 let notes = [];
@@ -81,7 +89,8 @@ const fontSizeValue = document.getElementById('font-size-value');
 const opacitySlider = document.getElementById('opacity-slider');
 const opacityValue = document.getElementById('opacity-value');
 const patternSwitch = document.getElementById('pattern-switch');
-const tintSelector = document.getElementById('tint-selector');
+const tintBtn = document.getElementById('tint-btn');
+const tintPicker = document.getElementById('tint-picker');
 
 // ── Initialisation ───────────────────────
 
@@ -112,6 +121,7 @@ async function init() {
   pinBtn.innerHTML = ICON_PIN;
   settingsBtn.innerHTML = ICON_GEAR;
   controlsTrigger.innerHTML = ICON_MENU;
+  if (tintBtn) tintBtn.innerHTML = ICON_PALETTE;
 
   notes = await notesApi.getAll();
 
@@ -420,14 +430,28 @@ function applyBackgroundPattern() {
 
 function applyTint(tint) {
   document.body.className = document.body.className.replace(/\beditor-tint-\S+/g, '').trim();
-  if (tint) {
+  if (tint && tint !== 'none') {
     document.body.classList.add(`editor-tint-${tint}`);
   }
 
-  if (tintSelector) {
-    Array.from(tintSelector.querySelectorAll('.tint-circle')).forEach(circle => {
-      circle.classList.toggle('active', circle.dataset.tint === tint);
+  if (tintPicker) {
+    Array.from(tintPicker.querySelectorAll('.tint-circle')).forEach(circle => {
+      circle.classList.toggle('active', circle.dataset.tint === (tint || 'none'));
     });
+  }
+
+  if (tintBtn) {
+    if (tint && tint !== 'none') {
+      const isDark = theme === 'dark';
+      // Compute the exact matching mapped tint values
+      const colorMap = {
+        dark: { red: '#5a1010', blue: '#13135a', green: '#124d12', purple: '#4a104a', amber: '#614a12' },
+        light: { red: '#d3abab', blue: '#c8c2cf', green: '#b8ccaa', purple: '#c2acb7', amber: '#e2cca6' }
+      };
+      tintBtn.style.color = colorMap[isDark ? 'dark' : 'light'][tint];
+    } else {
+      tintBtn.style.color = ''; // Returns to empty default --text-dim matching other items
+    }
   }
 }
 
@@ -1539,8 +1563,15 @@ function bindEvents() {
     });
   }
 
-  if (tintSelector) {
-    tintSelector.addEventListener('click', (e) => {
+  if (tintBtn) {
+    tintBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      tintPicker.classList.toggle('open');
+    });
+  }
+
+  if (tintPicker) {
+    tintPicker.addEventListener('click', (e) => {
       if (!notes.length) return;
 
       const circle = e.target.closest('.tint-circle');
@@ -1549,12 +1580,27 @@ function bindEvents() {
       const newTint = circle.dataset.tint;
       const currentNote = notes[currentIndex];
 
-      // Toggle off if already active
-      const finalTint = currentNote.tint === newTint ? null : newTint;
+      // 'none' strips entirely
+      const finalTint = newTint === 'none' ? null : newTint;
 
       currentNote.tint = finalTint;
       applyTint(finalTint);
       notesApi.updateTint(currentNote.id, finalTint);
+
+      tintPicker.classList.remove('open');
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (tintPicker && tintPicker.classList.contains('open') && !tintPicker.contains(e.target) && !tintBtn.contains(e.target)) {
+      tintPicker.classList.remove('open');
+    }
+  });
+
+  const controlsWrapper = document.getElementById('controls-wrapper');
+  if (controlsWrapper && tintPicker) {
+    controlsWrapper.addEventListener('mouseleave', () => {
+      tintPicker.classList.remove('open');
     });
   }
 
