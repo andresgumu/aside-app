@@ -9,49 +9,50 @@ let mainWindow = null;
 let pinned = false;
 
 const POSITION_MAP = {
-  'bottom-right': (sw, sh) => {
+  'bottom-right': (sw, sh, bp) => {
     const ww = Math.floor(sw * 0.24);
     const wh = Math.floor(sh * 0.50);
-    return { width: ww, height: wh, x: sw - ww - 25, y: sh - wh - 25 };
+    return { width: ww, height: wh, x: sw - ww - 25, y: sh - wh - bp };
   },
-  'bottom-left': (sw, sh) => {
+  'bottom-left': (sw, sh, bp) => {
     const ww = Math.floor(sw * 0.24);
     const wh = Math.floor(sh * 0.50);
-    return { width: ww, height: wh, x: 25, y: sh - wh - 25 };
+    return { width: ww, height: wh, x: 25, y: sh - wh - bp };
   },
-  'top-right': (sw, sh) => {
+  'top-right': (sw, sh, bp) => {
     const ww = Math.floor(sw * 0.24);
     const wh = Math.floor(sh * 0.50);
     return { width: ww, height: wh, x: sw - ww - 25, y: 25 };
   },
-  'top-left': (sw, sh) => {
+  'top-left': (sw, sh, bp) => {
     const ww = Math.floor(sw * 0.24);
     const wh = Math.floor(sh * 0.50);
     return { width: ww, height: wh, x: 25, y: 25 };
   },
-  'center': (sw, sh) => {
+  'center': (sw, sh, bp) => {
     const ww = Math.floor(sw * 0.50);
     const wh = Math.floor(sh * 0.45);
     return { width: ww, height: wh, x: Math.floor((sw - ww) / 2), y: Math.floor((sh - wh) / 2) };
   },
-  'left-half': (sw, sh) => {
+  'left-half': (sw, sh, bp) => {
     const ww = Math.floor(sw * 0.50);
-    const wh = sh - 50;
+    const wh = sh - 25 - bp;
     return { width: ww, height: wh, x: 25, y: 25 };
   },
-  'right-half': (sw, sh) => {
+  'right-half': (sw, sh, bp) => {
     const ww = Math.floor(sw * 0.50);
-    const wh = sh - 50;
+    const wh = sh - 25 - bp;
     return { width: ww, height: wh, x: sw - ww - 25, y: 25 };
   }
 };
 
 function computeWindowBounds() {
   const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
-
+  const taskbarPad = settings.getSetting('taskbar_padding');
+  const bottomPad = (taskbarPad === false) ? 25 : 60;
   const posKey = settings.getSetting('window_position') || 'bottom-right';
   const calcPos = POSITION_MAP[posKey] || POSITION_MAP['bottom-right'];
-  return calcPos(sw, sh);
+  return calcPos(sw, sh, bottomPad);
 }
 
 function createWindow() {

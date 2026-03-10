@@ -48,6 +48,7 @@ let hotkey = 'Alt+A';
 let windowPosition = 'bottom-right';
 let presetHotkeys = {};
 let pinned = false;
+let taskbarPadding = true;
 let appOpacity = 85;
 let backgroundPattern = 'dots';
 let settingsOpen = false;
@@ -92,6 +93,7 @@ const opacityValue = document.getElementById('opacity-value');
 const patternSwitch = document.getElementById('pattern-switch');
 const tintBtn = document.getElementById('tint-btn');
 const tintPicker = document.getElementById('tint-picker');
+const taskbarPadSwitch = document.getElementById('taskbar-pad-switch');
 
 // ── Initialisation ───────────────────────
 
@@ -110,6 +112,8 @@ async function init() {
   quickPinBtn.textContent = quickPinHotkey || '–';
 
   backgroundPattern = settings.background_pattern || 'dots';
+  taskbarPadding = settings.taskbar_padding !== false;
+  taskbarPadSwitch.classList.toggle('active', taskbarPadding);
 
   applyTheme();
   applyFontSize();
@@ -1501,6 +1505,13 @@ function bindEvents() {
   });
   opacitySlider.addEventListener('input', () => {
     applyOpacityFromSlider(parseInt(opacitySlider.value, 10));
+  });
+
+  taskbarPadSwitch.addEventListener('click', () => {
+    taskbarPadding = !taskbarPadding;
+    taskbarPadSwitch.classList.toggle('active', taskbarPadding);
+    settingsApi.set('taskbar_padding', taskbarPadding);
+    window.aside.window.reposition(true);
   });
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);

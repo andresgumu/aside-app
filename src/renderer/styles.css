@@ -1007,6 +1007,42 @@ code.md-code {
   flex-shrink: 0;
 }
 
+/* ── Toggle Switch ─────────────────────── */
+
+.toggle-switch {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+}
+
+.toggle-track {
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--control-hover);
+  position: relative;
+  transition: background 200ms ease;
+}
+
+.toggle-switch.active .toggle-track {
+  background: var(--secondary);
+}
+
+.toggle-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text);
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: transform 200ms ease;
+}
+
+.toggle-switch.active .toggle-thumb {
+  transform: translateX(14px);
+}
+
 /* ── Theme Switch ──────────────────────── */
 
 .theme-switch {
