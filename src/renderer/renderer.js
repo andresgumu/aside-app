@@ -1188,6 +1188,13 @@ function bindEvents() {
   });
   hotkeyBtn.addEventListener('click', () => startHotkeyRecording(null));
 
+  const groupHeaders = document.querySelectorAll('.settings-group-header');
+  groupHeaders.forEach(header => {
+    header.addEventListener('click', () => {
+      header.parentElement.classList.toggle('expanded');
+    });
+  });
+
   fontSizeSlider.addEventListener('input', () => {
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value, 10));
   });

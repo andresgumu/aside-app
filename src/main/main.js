@@ -30,8 +30,8 @@ const POSITION_MAP = {
     return { width: ww, height: wh, x: 25, y: 25 };
   },
   'center': (sw, sh) => {
-    const ww = Math.floor(sw * 0.35);
-    const wh = Math.floor(sh * 0.30);
+    const ww = Math.floor(sw * 0.50);
+    const wh = Math.floor(sh * 0.45);
     return { width: ww, height: wh, x: Math.floor((sw - ww) / 2), y: Math.floor((sh - wh) / 2) };
   },
   'left-half': (sw, sh) => {

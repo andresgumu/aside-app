@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
+
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
   <title>Aside</title>
   <link rel="stylesheet" href="styles.css">
 </head>
+
 <body>
   <div id="app">
     <div id="search-bar">
@@ -21,28 +23,60 @@
     <div id="settings-overlay">
       <div id="settings-panel">
         <div class="settings-title">Settings</div>
-        <div class="settings-row">
-          <label>Hotkey</label>
-          <button id="hotkey-btn"></button>
-        </div>
-        <div class="settings-row">
-          <label>Presets</label>
-        </div>
-        <div id="presets-list">
-          <!-- Populated by renderer.js -->
-        </div>
-        <div class="settings-row">
-          <label>Font size</label>
-          <div class="slider-group">
-            <input type="range" id="font-size-slider" min="12" max="20" step="1">
-            <span id="font-size-value"></span>
+
+        <div id="settings-groups">
+          <!-- Group 1: Appearance -->
+          <div class="settings-group expanded">
+            <div class="settings-group-header">
+              Appearance
+              <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
+                fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </div>
+            <div class="settings-group-body">
+              <div class="settings-row">
+                <label>Theme</label>
+                <button id="theme-btn" title="Toggle theme"></button>
+              </div>
+              <div class="settings-row">
+                <label>Font size</label>
+                <div class="slider-group">
+                  <input type="range" id="font-size-slider" min="12" max="20" step="1">
+                  <span id="font-size-value"></span>
+                </div>
+              </div>
+              <div class="settings-row">
+                <label>Opacity</label>
+                <div class="slider-group">
+                  <input type="range" id="opacity-slider" min="50" max="100" step="1">
+                  <span id="opacity-value"></span>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="settings-row">
-          <label>Opacity</label>
-          <div class="slider-group">
-            <input type="range" id="opacity-slider" min="50" max="100" step="1">
-            <span id="opacity-value"></span>
+
+          <!-- Group 2: Window & Controls -->
+          <div class="settings-group expanded">
+            <div class="settings-group-header">
+              Window & Controls
+              <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
+                fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </div>
+            <div class="settings-group-body">
+              <div class="settings-row">
+                <label>Hotkey</label>
+                <button id="hotkey-btn"></button>
+              </div>
+              <div class="settings-row">
+                <label>Presets</label>
+              </div>
+              <div id="presets-list">
+                <!-- Populated by renderer.js -->
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -58,7 +92,6 @@
       <div id="controls-wrapper">
         <div id="controls">
           <button id="delete-btn" title="Delete note"></button>
-          <button id="theme-btn" title="Toggle theme"></button>
           <button id="pin-btn" title="Pin window"></button>
           <button id="settings-btn" title="Settings"></button>
         </div>
@@ -69,4 +102,5 @@
   </div>
   <script src="renderer.js"></script>
 </body>
+
 </html>
