@@ -17,25 +17,29 @@
 
 :root,
 [data-theme="dark"] {
-  --bg: #1e1e1e;
-  --text: #e8dcc8;
-  --text-dim: rgba(232, 220, 200, 0.40);
-  --control-hover: rgba(232, 220, 200, 0.12);
-  --grid-line: rgba(232, 220, 200, 0.07);
-  --dot-color: rgba(232, 220, 200, 0.08);
-  --toast-bg: #c62828;
-  --timer-color: #a5d6a7;
+  --bg: #1E1E1E;
+  --text: #E8DCC8;
+  --secondary: #B83400;
+  --tertiary: #790103;
+  --text-dim: color-mix(in srgb, var(--text) 40%, transparent);
+  --control-hover: color-mix(in srgb, var(--text) 12%, transparent);
+  --grid-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --dot-color: color-mix(in srgb, var(--text) 8%, transparent);
+  --toast-bg: var(--secondary);
+  --timer-color: var(--secondary);
 }
 
 [data-theme="light"] {
-  --bg: #f2e8d5;
-  --text: #2d2d2d;
-  --text-dim: rgba(45, 45, 45, 0.35);
-  --control-hover: rgba(45, 45, 45, 0.08);
-  --grid-line: rgba(45, 45, 45, 0.07);
-  --dot-color: rgba(45, 45, 45, 0.08);
-  --toast-bg: #c62828;
-  --timer-color: #2e7d32;
+  --bg: #F2E8D5;
+  --text: #2D2D2D;
+  --secondary: #294936;
+  --tertiary: #2B3B32;
+  --text-dim: color-mix(in srgb, var(--text) 35%, transparent);
+  --control-hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --grid-line: color-mix(in srgb, var(--text) 7%, transparent);
+  --dot-color: color-mix(in srgb, var(--text) 8%, transparent);
+  --toast-bg: var(--secondary);
+  --timer-color: var(--secondary);
 }
 
 /* ── Base ──────────────────────────────── */
@@ -93,7 +97,7 @@ html, body {
 #controls-trigger:hover,
 #controls-wrapper:hover #controls-trigger {
   background: var(--control-hover);
-  color: var(--text);
+  color: var(--secondary);
 }
 
 #controls {
@@ -105,8 +109,9 @@ html, body {
   flex-direction: column;
   gap: 4px;
   margin-bottom: -10px; /* offset slightly down into padding so it touches trigger */
-  background: var(--bg);
-  border: 1px solid var(--grid-line);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-radius: 8px;
   padding: 4px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
@@ -139,7 +144,7 @@ html, body {
 
 #controls button:hover {
   background: var(--control-hover);
-  color: var(--text);
+  color: var(--secondary);
 }
 
 #controls-trigger svg,
@@ -371,8 +376,8 @@ code.md-code {
 }
 
 .cb.checked {
-  border-color: var(--text);
-  background: var(--text);
+  border-color: var(--secondary);
+  background: var(--secondary);
   color: var(--bg);
 }
 
@@ -393,9 +398,9 @@ code.md-code {
 
 @keyframes border-pulse {
   0% { box-shadow: inset 0 0 0 0 transparent; }
-  25% { box-shadow: inset 0 0 0 2px rgba(255, 60, 60, 0.8); }
+  25% { box-shadow: inset 0 0 0 2px var(--secondary); }
   50% { box-shadow: inset 0 0 0 0 transparent; }
-  75% { box-shadow: inset 0 0 0 2px rgba(255, 60, 60, 0.8); }
+  75% { box-shadow: inset 0 0 0 2px var(--secondary); }
   100% { box-shadow: inset 0 0 0 0 transparent; }
 }
 
@@ -519,29 +524,43 @@ code.md-code {
 #settings-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   z-index: 30;
-  display: none;
+  display: flex;
   align-items: center;
   justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
 }
 
 #settings-overlay.visible {
-  display: flex;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 #settings-panel {
-  background: var(--bg);
-  border: 1px solid var(--text-dim);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-radius: 10px;
   padding: 22px 20px;
   width: calc(100% - 32px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  transform: translateY(10px) scale(0.98);
+  transition: transform 250ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+#settings-overlay.visible #settings-panel {
+  transform: translateY(0) scale(1);
 }
 
 .settings-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--tertiary);
   margin-bottom: 16px;
   letter-spacing: 0.3px;
 }
@@ -563,8 +582,8 @@ code.md-code {
 /* ── Hotkey button ─────────────────────── */
 
 #hotkey-btn {
-  background: var(--control-hover);
-  border: 1px solid var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--control-hover);
   color: var(--text);
   border-radius: 6px;
   padding: 5px 12px;
@@ -574,11 +593,16 @@ code.md-code {
   cursor: pointer;
   min-width: 72px;
   text-align: center;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+#hotkey-btn:hover {
+  border-color: var(--text-dim);
 }
 
 #hotkey-btn.recording {
-  border-color: var(--text);
-  color: var(--text-dim);
+  border-color: var(--tertiary);
+  color: var(--tertiary);
   font-style: italic;
 }
 
@@ -603,9 +627,9 @@ code.md-code {
 .select-wrap select {
   appearance: none;
   -webkit-appearance: none;
-  background: var(--bg);
+  background: transparent;
   color: var(--text);
-  border: 1px solid var(--text-dim);
+  border: 1px solid var(--control-hover);
   border-radius: 6px;
   padding: 5px 26px 5px 10px;
   font-family: inherit;
@@ -613,6 +637,7 @@ code.md-code {
   font-weight: 500;
   cursor: pointer;
   outline: none;
+  transition: border-color 150ms ease;
 }
 
 .select-wrap select option {
@@ -620,8 +645,9 @@ code.md-code {
   color: var(--text);
 }
 
+.select-wrap select:hover,
 .select-wrap select:focus {
-  border-color: var(--text);
+  border-color: var(--text-dim);
 }
 
 /* ── Sliders ───────────────────────────── */
@@ -637,7 +663,7 @@ code.md-code {
   appearance: none;
   width: 90px;
   height: 4px;
-  background: var(--text-dim);
+  background: var(--tertiary);
   border-radius: 2px;
   outline: none;
 }
@@ -648,7 +674,7 @@ code.md-code {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--text);
+  background: var(--secondary);
   cursor: pointer;
 }
 
