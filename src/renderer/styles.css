@@ -39,8 +39,8 @@
 [data-theme="light"] {
   --bg: #F2E8D5;
   --text: #2D2D2D;
-  --secondary: #294936;
-  --tertiary: #2B3B32;
+  --secondary: #4A8C2A;
+  --tertiary: #3D7222;
   --text-dim: color-mix(in srgb, var(--text) 35%, transparent);
   --control-hover: color-mix(in srgb, var(--text) 8%, transparent);
   --grid-line: color-mix(in srgb, var(--text) 7%, transparent);
