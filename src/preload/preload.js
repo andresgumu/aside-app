@@ -23,5 +23,8 @@ contextBridge.exposeInMainWorld('aside', {
     reposition: (animate) => ipcRenderer.invoke('window:reposition', animate),
     setOpacity: (value) => ipcRenderer.invoke('window:setOpacity', value),
     show: () => ipcRenderer.invoke('window:show'),
+    onOpenSettings: (callback) => ipcRenderer.on('open-settings', callback),
+    onToggleSettings: (callback) => ipcRenderer.on('toggle-settings', callback),
+    onTogglePin: (callback) => ipcRenderer.on('toggle-pin', callback),
   },
 });

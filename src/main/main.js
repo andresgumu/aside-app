@@ -136,9 +136,15 @@ function registerGlobalHotkeys() {
     try {
       globalShortcut.register(quickSettingsHotkey, () => {
         if (mainWindow) {
-          mainWindow.webContents.send('toggle-settings');
-          mainWindow.show();
-          mainWindow.focus();
+          if (!mainWindow.isVisible()) {
+            const bounds = computeWindowBounds();
+            mainWindow.setBounds(bounds);
+            mainWindow.show();
+            mainWindow.focus();
+            mainWindow.webContents.send('open-settings');
+          } else {
+            mainWindow.webContents.send('toggle-settings');
+          }
         }
       });
     } catch (err) {
@@ -151,9 +157,13 @@ function registerGlobalHotkeys() {
     try {
       globalShortcut.register(quickPinHotkey, () => {
         if (mainWindow) {
-          pinned = !pinned;
-          mainWindow.setAlwaysOnTop(pinned, 'floating');
-          mainWindow.webContents.send('pin-toggled', pinned);
+          if (!mainWindow.isVisible()) {
+            const bounds = computeWindowBounds();
+            mainWindow.setBounds(bounds);
+            mainWindow.show();
+            mainWindow.focus();
+          }
+          mainWindow.webContents.send('toggle-pin');
         }
       });
     } catch (err) {

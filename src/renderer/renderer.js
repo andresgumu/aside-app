@@ -99,6 +99,7 @@ async function init() {
   applyTheme();
   applyFontSize();
   // Apply initial opacity based on pinned state
+  document.body.classList.toggle('is-pinned', pinned);
   window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
 
   deleteBtn.innerHTML = ICON_CLOSE;
@@ -147,6 +148,7 @@ function applyFontSize() {
 function togglePin() {
   pinned = !pinned;
   pinBtn.classList.toggle('pinned', pinned);
+  document.body.classList.toggle('is-pinned', pinned);
   pinBtn.title = pinned ? 'Unpin window' : 'Pin window';
   window.aside.window.setPinned(pinned);
   window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
@@ -1520,6 +1522,24 @@ function bindEvents() {
       swipeAccumulator = 0;
     }
   });
+
+  if (window.aside && window.aside.window) {
+    if (window.aside.window.onOpenSettings) {
+      window.aside.window.onOpenSettings(() => {
+        if (!settingsOpen) openSettings();
+      });
+    }
+    if (window.aside.window.onToggleSettings) {
+      window.aside.window.onToggleSettings(() => {
+        settingsOpen ? closeSettings() : openSettings();
+      });
+    }
+    if (window.aside.window.onTogglePin) {
+      window.aside.window.onTogglePin(() => {
+        togglePin();
+      });
+    }
+  }
 }
 
 // ── Boot ─────────────────────────────────
