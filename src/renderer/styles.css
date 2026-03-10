@@ -939,7 +939,7 @@ code.md-code {
 }
 
 @container (min-width: 350px) {
-  #settings-groups {
+  :not(.two-col) #settings-groups {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 24px;
@@ -990,6 +990,76 @@ code.md-code {
 
 .settings-group.expanded .settings-group-body {
   max-height: 600px;
+  opacity: 1;
+}
+
+/* ── Two-column sidebar (Apple Settings) ── */
+
+.settings-sidebar {
+  display: none;
+}
+
+.two-col #settings-panel {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.two-col .settings-title {
+  width: 100%;
+}
+
+.two-col .settings-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 35%;
+  flex-shrink: 0;
+  padding-right: 16px;
+  border-right: 1px solid var(--grid-line);
+}
+
+.settings-sidebar-item {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-dim);
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.settings-sidebar-item:hover {
+  background: var(--control-hover);
+}
+
+.settings-sidebar-item.active {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
+.two-col #settings-groups {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.two-col .settings-group {
+  display: none;
+}
+
+.two-col .settings-group.active-group {
+  display: flex;
+}
+
+.two-col .settings-group-header {
+  display: none;
+}
+
+#settings-overlay.two-col .settings-group-body {
+  max-height: none;
   opacity: 1;
 }
 

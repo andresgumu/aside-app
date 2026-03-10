@@ -25,10 +25,14 @@
     <div id="settings-overlay">
       <div id="settings-panel">
         <div class="settings-title">Settings</div>
+        <div class="settings-sidebar">
+          <div class="settings-sidebar-item active" data-category="appearance">Appearance</div>
+          <div class="settings-sidebar-item" data-category="window">Window & Controls</div>
+        </div>
 
         <div id="settings-groups">
           <!-- Group 1: Appearance -->
-          <div class="settings-group expanded">
+          <div class="settings-group expanded" data-category="appearance">
             <div class="settings-group-header">
               Appearance
               <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
@@ -103,7 +107,7 @@
           </div>
 
           <!-- Group 2: Window & Controls -->
-          <div class="settings-group expanded">
+          <div class="settings-group expanded" data-category="window">
             <div class="settings-group-header">
               Window & Controls
               <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"

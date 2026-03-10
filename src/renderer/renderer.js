@@ -179,6 +179,11 @@ function togglePin() {
 
 function openSettings() {
   settingsOpen = true;
+  const isLarge = ['left-half', 'right-half', 'center'].includes(windowPosition);
+  settingsOverlay.classList.toggle('two-col', isLarge);
+  if (isLarge) {
+    showSettingsCategory('appearance');
+  }
   hotkeyBtn.textContent = hotkey;
   hotkeyBtn.classList.remove('recording');
   recordingPreset = null;
@@ -188,6 +193,15 @@ function openSettings() {
   opacitySlider.value = appOpacity;
   opacityValue.textContent = appOpacity + '%';
   settingsOverlay.classList.add('visible');
+}
+
+function showSettingsCategory(cat) {
+  document.querySelectorAll('.settings-sidebar-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.category === cat);
+  });
+  document.querySelectorAll('.settings-group').forEach(g => {
+    g.classList.toggle('active-group', g.dataset.category === cat);
+  });
 }
 
 function closeSettings() {
@@ -1499,6 +1513,14 @@ function bindEvents() {
       header.parentElement.classList.toggle('expanded');
     });
   });
+
+  const settingsSidebar = document.querySelector('.settings-sidebar');
+  if (settingsSidebar) {
+    settingsSidebar.addEventListener('click', (e) => {
+      const item = e.target.closest('.settings-sidebar-item');
+      if (item) showSettingsCategory(item.dataset.category);
+    });
+  }
 
   fontSizeSlider.addEventListener('input', () => {
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value, 10));
