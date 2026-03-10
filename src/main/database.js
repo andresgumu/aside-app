@@ -50,6 +50,8 @@ function seedDefaults() {
     window_position: '"bottom-right"',
     font_size: '24',
     preset_hotkeys: '{}',
+    quick_settings_hotkey: '""',
+    quick_pin_hotkey: '""',
   };
 
   const tx = db.transaction(() => {

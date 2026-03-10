@@ -37,7 +37,13 @@
             <div class="settings-group-body">
               <div class="settings-row">
                 <label>Theme</label>
-                <button id="theme-btn" title="Toggle theme"></button>
+                <div class="theme-switch" id="theme-switch">
+                  <span class="theme-label">Dark</span>
+                  <div class="theme-track">
+                    <div class="theme-thumb"></div>
+                  </div>
+                  <span class="theme-label">Light</span>
+                </div>
               </div>
               <div class="settings-row">
                 <label>Font size</label>
@@ -69,6 +75,14 @@
               <div class="settings-row">
                 <label>Global Toggle Hotkey</label>
                 <button id="hotkey-btn"></button>
+              </div>
+              <div class="settings-row">
+                <label>Quick Settings</label>
+                <button class="preset-hotkey-btn" id="quick-settings-hotkey-btn"></button>
+              </div>
+              <div class="settings-row">
+                <label>Quick Pin</label>
+                <button class="preset-hotkey-btn" id="quick-pin-hotkey-btn"></button>
               </div>
               <div class="settings-row">
                 <label>Presets</label>

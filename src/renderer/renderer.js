@@ -63,7 +63,7 @@ const editorViewport = document.getElementById('editor-viewport');
 const noteTimestamp = document.getElementById('note-timestamp');
 const editor = document.getElementById('editor');
 const deleteBtn = document.getElementById('delete-btn');
-const themeBtn = document.getElementById('theme-btn');
+const themeSwitch = document.getElementById('theme-switch');
 const pinBtn = document.getElementById('pin-btn');
 const settingsBtn = document.getElementById('settings-btn');
 const indicator = document.getElementById('indicator');
@@ -72,6 +72,8 @@ const controlsTrigger = document.getElementById('controls-trigger');
 const toastEl = document.getElementById('toast');
 const settingsOverlay = document.getElementById('settings-overlay');
 const hotkeyBtn = document.getElementById('hotkey-btn');
+const quickSettingsBtn = document.getElementById('quick-settings-hotkey-btn');
+const quickPinBtn = document.getElementById('quick-pin-hotkey-btn');
 const presetsList = document.getElementById('presets-list');
 const fontSizeSlider = document.getElementById('font-size-slider');
 const fontSizeValue = document.getElementById('font-size-value');
@@ -88,6 +90,11 @@ async function init() {
   windowPosition = settings.window_position || 'bottom-right';
   presetHotkeys = settings.preset_hotkeys || {};
   appOpacity = settings.opacity !== undefined ? settings.opacity : 85;
+
+  quickSettingsHotkey = settings.quick_settings_hotkey || '';
+  quickPinHotkey = settings.quick_pin_hotkey || '';
+  quickSettingsBtn.textContent = quickSettingsHotkey || '–';
+  quickPinBtn.textContent = quickPinHotkey || '–';
 
   applyTheme();
   applyFontSize();
@@ -118,7 +125,11 @@ async function init() {
 
 function applyTheme() {
   document.documentElement.dataset.theme = theme;
-  themeBtn.innerHTML = theme === 'dark' ? ICON_SUN : ICON_MOON;
+  if (theme === 'light') {
+    document.body.classList.add('light');
+  } else {
+    document.body.classList.remove('light');
+  }
 }
 
 function toggleTheme() {
@@ -170,7 +181,13 @@ function cancelHotkeyRecording() {
   recordingHotkey = false;
   window.aside.window.registerHotkeys();
 
-  if (!recordingPreset) {
+  if (recordingPreset === 'quick_settings') {
+    quickSettingsBtn.classList.remove('recording');
+    quickSettingsBtn.textContent = quickSettingsHotkey || '–';
+  } else if (recordingPreset === 'quick_pin') {
+    quickPinBtn.classList.remove('recording');
+    quickPinBtn.textContent = quickPinHotkey || '–';
+  } else if (!recordingPreset) {
     hotkeyBtn.classList.remove('recording');
     hotkeyBtn.textContent = hotkey;
   } else {
@@ -188,11 +205,21 @@ function startHotkeyRecording(preset = null) {
   recordingPreset = preset;
   window.aside.window.unregisterHotkeys();
 
-  if (!preset) {
+  hotkeyBtn.classList.remove('recording');
+  quickSettingsBtn.classList.remove('recording');
+  quickPinBtn.classList.remove('recording');
+  Array.from(presetsList.querySelectorAll('.preset-hotkey-btn')).forEach(btn => btn.classList.remove('recording'));
+
+  if (preset === 'quick_settings') {
+    quickSettingsBtn.textContent = 'press keys…';
+    quickSettingsBtn.classList.add('recording');
+  } else if (preset === 'quick_pin') {
+    quickPinBtn.textContent = 'press keys…';
+    quickPinBtn.classList.add('recording');
+  } else if (!preset) {
     hotkeyBtn.textContent = 'press keys…';
     hotkeyBtn.classList.add('recording');
   } else {
-    Array.from(presetsList.querySelectorAll('.preset-hotkey-btn')).forEach(btn => btn.classList.remove('recording'));
     const btn = document.getElementById(`preset-hotkey-${preset}`);
     if (btn) {
       btn.textContent = 'press keys…';
@@ -245,19 +272,56 @@ async function applyHotkey(accel, preset = null) {
   } else {
     if (accel === 'Delete' || accel === 'Backspace') accel = '';
 
-    const result = await window.aside.window.setPresetHotkey(preset, accel);
+    if (preset === 'quick_settings' || preset === 'quick_pin') {
+      const result = await window.aside.window.setPresetHotkey(preset, accel);
 
-    if (result.action === 'error') {
-      showToast(result.message || 'invalid hotkey');
-    } else if (result.action === 'cleared') {
-      presetHotkeys[preset] = '';
-    } else if (result.action === 'reassigned') {
-      presetHotkeys[preset] = result.hotkey;
-      presetHotkeys[result.oldPreset] = '';
-      showToast(`Bound ${accel} to ${PRESET_LABELS[preset]} — removed from ${PRESET_LABELS[result.oldPreset]}`);
-    } else if (result.action === 'bound') {
-      presetHotkeys[preset] = result.hotkey;
-      showToast(`Bound ${accel} to ${PRESET_LABELS[preset]}`);
+      const label = preset === 'quick_settings' ? 'Quick Settings' : 'Quick Pin';
+      if (result.action === 'error') {
+        showToast(result.message || 'invalid hotkey');
+      } else if (result.action === 'cleared') {
+        if (preset === 'quick_settings') quickSettingsHotkey = '';
+        else quickPinHotkey = '';
+        showToast(`Cleared ${label}`);
+      } else if (result.action === 'reassigned') {
+        if (preset === 'quick_settings') quickSettingsHotkey = result.hotkey;
+        else quickPinHotkey = result.hotkey;
+
+        let oldLabel = result.oldPreset;
+        if (PRESET_LABELS[oldLabel]) oldLabel = PRESET_LABELS[oldLabel];
+        else if (oldLabel === 'quick_settings') oldLabel = 'Quick Settings';
+        else if (oldLabel === 'quick_pin') oldLabel = 'Quick Pin';
+
+        showToast(`Bound ${accel} to ${label} — removed from ${oldLabel}`);
+      } else if (result.action === 'bound') {
+        if (preset === 'quick_settings') quickSettingsHotkey = result.hotkey;
+        else quickPinHotkey = result.hotkey;
+        showToast(`Bound ${accel} to ${label}`);
+      }
+
+      quickSettingsBtn.textContent = quickSettingsHotkey || '–';
+      quickPinBtn.textContent = quickPinHotkey || '–';
+
+    } else {
+      const result = await window.aside.window.setPresetHotkey(preset, accel);
+
+      if (result.action === 'error') {
+        showToast(result.message || 'invalid hotkey');
+      } else if (result.action === 'cleared') {
+        presetHotkeys[preset] = '';
+      } else if (result.action === 'reassigned') {
+        presetHotkeys[preset] = result.hotkey;
+        presetHotkeys[result.oldPreset] = '';
+
+        let oldLabel = result.oldPreset;
+        if (PRESET_LABELS[oldLabel]) oldLabel = PRESET_LABELS[oldLabel];
+        else if (oldLabel === 'quick_settings') oldLabel = 'Quick Settings';
+        else if (oldLabel === 'quick_pin') oldLabel = 'Quick Pin';
+
+        showToast(`Bound ${accel} to ${PRESET_LABELS[preset]} — removed from ${oldLabel}`);
+      } else if (result.action === 'bound') {
+        presetHotkeys[preset] = result.hotkey;
+        showToast(`Bound ${accel} to ${PRESET_LABELS[preset]}`);
+      }
     }
 
     renderPresetsList(); // fully rerender the list to clean inputs across all buttons
@@ -1208,7 +1272,7 @@ function ensureCursorVisible() {
 
 function bindEvents() {
   deleteBtn.addEventListener('click', deleteCurrentNote);
-  themeBtn.addEventListener('click', toggleTheme);
+  themeSwitch.addEventListener('click', toggleTheme);
   pinBtn.addEventListener('click', togglePin);
   settingsBtn.addEventListener('click', () => {
     settingsOpen ? closeSettings() : openSettings();
@@ -1217,6 +1281,8 @@ function bindEvents() {
     if (e.target === settingsOverlay) closeSettings();
   });
   hotkeyBtn.addEventListener('click', () => startHotkeyRecording(null));
+  quickSettingsBtn.addEventListener('click', () => startHotkeyRecording('quick_settings'));
+  quickPinBtn.addEventListener('click', () => startHotkeyRecording('quick_pin'));
 
   const groupHeaders = document.querySelectorAll('.settings-group-header');
   groupHeaders.forEach(header => {

@@ -684,6 +684,55 @@ code.md-code {
   flex-shrink: 0;
 }
 
+/* ── Theme Switch ──────────────────────── */
+
+.theme-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.theme-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  transition: color 200ms ease;
+}
+
+body.light .theme-switch .theme-label:last-child,
+body:not(.light) .theme-switch .theme-label:first-child {
+  color: var(--text);
+}
+
+.theme-track {
+  width: 36px;
+  height: 20px;
+  background: var(--tertiary);
+  border-radius: 10px;
+  position: relative;
+  transition: background 200ms ease;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+}
+
+.theme-thumb {
+  width: 16px;
+  height: 16px;
+  background: var(--bg);
+  border-radius: 50%;
+  transition: transform 200ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+body.light .theme-track {
+  background: var(--secondary);
+}
+
+body.light .theme-thumb {
+  transform: translateX(16px);
+}
+
 /* ── Hotkey button ─────────────────────── */
 
 #hotkey-btn {

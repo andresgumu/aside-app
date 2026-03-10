@@ -130,6 +130,36 @@ function registerGlobalHotkeys() {
       console.error(`Failed to register preset hotkey for ${preset}:`, hotkey);
     }
   }
+
+  const quickSettingsHotkey = settings.getSetting('quick_settings_hotkey') || '';
+  if (quickSettingsHotkey) {
+    try {
+      globalShortcut.register(quickSettingsHotkey, () => {
+        if (mainWindow) {
+          mainWindow.webContents.send('toggle-settings');
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      });
+    } catch (err) {
+      console.error('Failed to register quick settings hotkey:', quickSettingsHotkey);
+    }
+  }
+
+  const quickPinHotkey = settings.getSetting('quick_pin_hotkey') || '';
+  if (quickPinHotkey) {
+    try {
+      globalShortcut.register(quickPinHotkey, () => {
+        if (mainWindow) {
+          pinned = !pinned;
+          mainWindow.setAlwaysOnTop(pinned, 'floating');
+          mainWindow.webContents.send('pin-toggled', pinned);
+        }
+      });
+    } catch (err) {
+      console.error('Failed to register quick pin hotkey:', quickPinHotkey);
+    }
+  }
 }
 
 function applyPreset(preset) {
@@ -183,14 +213,24 @@ app.whenReady().then(() => {
       return { action: 'noop' };
     }
 
+    let qSettings = settings.getSetting('quick_settings_hotkey') || '';
+    let qPin = settings.getSetting('quick_pin_hotkey') || '';
     const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
     let oldPreset = null;
-    const conflict = Object.entries(presetHotkeys).find(([p, h]) => h === hotkey);
 
-    if (conflict) {
-      oldPreset = conflict[0];
-      presetHotkeys[oldPreset] = '';
-      settings.setSetting('preset_hotkeys', presetHotkeys);
+    if (qSettings === hotkey) {
+      oldPreset = 'quick_settings';
+      settings.setSetting('quick_settings_hotkey', '');
+    } else if (qPin === hotkey) {
+      oldPreset = 'quick_pin';
+      settings.setSetting('quick_pin_hotkey', '');
+    } else {
+      const conflict = Object.entries(presetHotkeys).find(([p, h]) => h === hotkey);
+      if (conflict) {
+        oldPreset = conflict[0];
+        presetHotkeys[oldPreset] = '';
+        settings.setSetting('preset_hotkeys', presetHotkeys);
+      }
     }
 
     try {
@@ -205,12 +245,22 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('window:setPresetHotkey', (_event, preset, hotkey) => {
+    let qSettings = settings.getSetting('quick_settings_hotkey') || '';
+    let qPin = settings.getSetting('quick_pin_hotkey') || '';
+    const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
+
     if (!hotkey) {
-      const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
-      presetHotkeys[preset] = '';
+      if (preset === 'quick_settings') {
+        settings.setSetting('quick_settings_hotkey', '');
+      } else if (preset === 'quick_pin') {
+        settings.setSetting('quick_pin_hotkey', '');
+      } else {
+        presetHotkeys[preset] = '';
+        settings.setSetting('preset_hotkeys', presetHotkeys);
+      }
+
       try {
         globalShortcut.unregisterAll();
-        settings.setSetting('preset_hotkeys', presetHotkeys);
         registerGlobalHotkeys();
         return { action: 'cleared' };
       } catch {
@@ -224,22 +274,39 @@ app.whenReady().then(() => {
       return { action: 'error', message: 'Cannot use the global toggle hotkey' };
     }
 
-    const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
     let oldPreset = null;
 
-    for (const [p, h] of Object.entries(presetHotkeys)) {
-      if (h === hotkey) {
-        if (p === preset) return { action: 'noop' };
-        oldPreset = p;
-        presetHotkeys[p] = '';
+    if (qSettings === hotkey) {
+      if (preset === 'quick_settings') return { action: 'noop' };
+      oldPreset = 'quick_settings';
+      settings.setSetting('quick_settings_hotkey', '');
+    } else if (qPin === hotkey) {
+      if (preset === 'quick_pin') return { action: 'noop' };
+      oldPreset = 'quick_pin';
+      settings.setSetting('quick_pin_hotkey', '');
+    } else {
+      for (const [p, h] of Object.entries(presetHotkeys)) {
+        if (h === hotkey) {
+          if (p === preset) return { action: 'noop' };
+          oldPreset = p;
+          presetHotkeys[p] = '';
+          settings.setSetting('preset_hotkeys', presetHotkeys);
+          break;
+        }
       }
     }
 
-    presetHotkeys[preset] = hotkey;
+    if (preset === 'quick_settings') {
+      settings.setSetting('quick_settings_hotkey', hotkey);
+    } else if (preset === 'quick_pin') {
+      settings.setSetting('quick_pin_hotkey', hotkey);
+    } else {
+      presetHotkeys[preset] = hotkey;
+      settings.setSetting('preset_hotkeys', presetHotkeys);
+    }
 
     try {
       globalShortcut.unregisterAll();
-      settings.setSetting('preset_hotkeys', presetHotkeys);
       registerGlobalHotkeys();
       return { action: oldPreset ? 'reassigned' : 'bound', hotkey, oldPreset };
     } catch {
