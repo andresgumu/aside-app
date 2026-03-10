@@ -36,6 +36,12 @@ function migrate() {
     );
   `);
 
+  try {
+    db.exec('ALTER TABLE notes ADD COLUMN tint TEXT;');
+  } catch (err) {
+    // Column might already exist
+  }
+
   seedDefaults();
 }
 
@@ -52,6 +58,7 @@ function seedDefaults() {
     preset_hotkeys: '{}',
     quick_settings_hotkey: '""',
     quick_pin_hotkey: '""',
+    background_pattern: '"dots"',
   };
 
   const tx = db.transaction(() => {

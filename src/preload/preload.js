@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('aside', {
     create: () => ipcRenderer.invoke('notes:create'),
     updateContent: (id, content) =>
       ipcRenderer.invoke('notes:updateContent', id, content),
+    updateTint: (id, tint) =>
+      ipcRenderer.invoke('notes:updateTint', id, tint),
     delete: (id) => ipcRenderer.invoke('notes:delete', id),
   },
   settings: {

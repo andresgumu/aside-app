@@ -41,6 +41,7 @@ let windowPosition = 'bottom-right';
 let presetHotkeys = {};
 let pinned = false;
 let appOpacity = 85;
+let backgroundPattern = 'dots';
 let settingsOpen = false;
 let recordingHotkey = false;
 let recordingPreset = null; // null if global, else the preset name
@@ -79,6 +80,8 @@ const fontSizeSlider = document.getElementById('font-size-slider');
 const fontSizeValue = document.getElementById('font-size-value');
 const opacitySlider = document.getElementById('opacity-slider');
 const opacityValue = document.getElementById('opacity-value');
+const patternSwitch = document.getElementById('pattern-switch');
+const tintSelector = document.getElementById('tint-selector');
 
 // ── Initialisation ───────────────────────
 
@@ -96,8 +99,11 @@ async function init() {
   quickSettingsBtn.textContent = quickSettingsHotkey || '–';
   quickPinBtn.textContent = quickPinHotkey || '–';
 
+  backgroundPattern = settings.background_pattern || 'dots';
+
   applyTheme();
   applyFontSize();
+  applyBackgroundPattern();
   // Apply initial opacity based on pinned state
   document.body.classList.toggle('is-pinned', pinned);
   window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
@@ -396,6 +402,35 @@ function applyOpacityFromSlider(val) {
   }
 }
 
+function applyBackgroundPattern() {
+  editorViewport.dataset.pattern = backgroundPattern;
+  if (patternSwitch) {
+    const thumb = patternSwitch.querySelector('.pattern-thumb');
+    Array.from(patternSwitch.querySelectorAll('.pattern-segment')).forEach((segment, index) => {
+      const active = segment.dataset.pattern === backgroundPattern;
+      segment.classList.toggle('active', active);
+      if (active && thumb) {
+        thumb.style.transform = `translateX(${index * 100}%)`;
+      }
+    });
+  }
+}
+
+// ── Note Tints ───────────────────────────
+
+function applyTint(tint) {
+  document.body.className = document.body.className.replace(/\beditor-tint-\S+/g, '').trim();
+  if (tint) {
+    document.body.classList.add(`editor-tint-${tint}`);
+  }
+
+  if (tintSelector) {
+    Array.from(tintSelector.querySelectorAll('.tint-circle')).forEach(circle => {
+      circle.classList.toggle('active', circle.dataset.tint === tint);
+    });
+  }
+}
+
 // ── Search ───────────────────────────────
 
 function openSearch() {
@@ -544,18 +579,21 @@ function formatRelativeTime(isoString) {
 
 function render() {
   if (!notes.length) {
+    editor.innerHTML = '';
     noteTimestamp.textContent = '';
+    indicator.textContent = '0 / 0';
+    applyTint(null);
     return;
   }
   const note = notes[currentIndex];
   editor.innerHTML = contentToHtml(note.content);
-  noteTimestamp.textContent = formatRelativeTime(note.created_at);
-  updateIndicator();
+  noteTimestamp.textContent = formatRelativeTime(note.created_at); // Assuming formatDate is formatRelativeTime
+  updateIndicator(currentIndex);
+  applyTint(note.tint || null);
 }
 
-function updateIndicator(idx) {
-  const i = idx != null ? idx : currentIndex;
-  indicator.textContent = `${i + 1} / ${notes.length}`;
+function updateIndicator(index) {
+  indicator.textContent = `${index + 1} / ${notes.length}`;
 }
 
 // ── HTML escape ───────────────────────────
@@ -1487,6 +1525,38 @@ function bindEvents() {
       navigate(1);
     }
   });
+
+  if (patternSwitch) {
+    patternSwitch.addEventListener('click', (e) => {
+      const segment = e.target.closest('.pattern-segment');
+      if (!segment) return;
+      const newPattern = segment.dataset.pattern;
+      if (newPattern && newPattern !== backgroundPattern) {
+        backgroundPattern = newPattern;
+        applyBackgroundPattern();
+        settingsApi.set('background_pattern', backgroundPattern);
+      }
+    });
+  }
+
+  if (tintSelector) {
+    tintSelector.addEventListener('click', (e) => {
+      if (!notes.length) return;
+
+      const circle = e.target.closest('.tint-circle');
+      if (!circle) return;
+
+      const newTint = circle.dataset.tint;
+      const currentNote = notes[currentIndex];
+
+      // Toggle off if already active
+      const finalTint = currentNote.tint === newTint ? null : newTint;
+
+      currentNote.tint = finalTint;
+      applyTint(finalTint);
+      notesApi.updateTint(currentNote.id, finalTint);
+    });
+  }
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) saveCurrentNote();

@@ -29,6 +29,11 @@
   --dot-color: color-mix(in srgb, var(--text) 8%, transparent);
   --toast-bg: var(--secondary);
   --timer-color: var(--secondary);
+  --tint-red: rgba(139, 0, 0, 0.12);
+  --tint-blue: rgba(0, 0, 139, 0.12);
+  --tint-green: rgba(0, 100, 0, 0.12);
+  --tint-purple: rgba(128, 0, 128, 0.12);
+  --tint-amber: rgba(184, 134, 11, 0.12);
 }
 
 [data-theme="light"] {
@@ -42,6 +47,12 @@
   --dot-color: color-mix(in srgb, var(--text) 8%, transparent);
   --toast-bg: var(--secondary);
   --timer-color: var(--secondary);
+  /* Light mode earth tones: dusty rose, muted lavender, sage green, soft clay, warm sand */
+  --tint-red: rgba(188, 143, 143, 0.18);
+  --tint-blue: rgba(176, 168, 185, 0.18);
+  --tint-green: rgba(156, 175, 136, 0.18);
+  --tint-purple: rgba(162, 136, 149, 0.18);
+  --tint-amber: rgba(210, 180, 140, 0.18);
 }
 
 /* ── Base ──────────────────────────────── */
@@ -192,6 +203,76 @@ body.is-pinned #app::before {
   transform: rotate(0deg);
 }
 
+/* ── Tint Selector ─────────────────────── */
+
+.tint-selector {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  padding: 8px 4px 4px 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--control-hover);
+}
+
+.tint-circle {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 1.5px solid transparent;
+  transition: transform 150ms ease, border-color 150ms ease;
+  position: relative;
+}
+
+.tint-circle:hover {
+  transform: scale(1.15);
+}
+
+.tint-circle.active {
+  border-color: var(--text);
+}
+
+/* Color definitions for the selector bubbles - fully opaque matching the mix */
+[data-theme="dark"] .tint-red {
+  background: #5a1010;
+}
+
+[data-theme="dark"] .tint-blue {
+  background: #13135a;
+}
+
+[data-theme="dark"] .tint-green {
+  background: #124d12;
+}
+
+[data-theme="dark"] .tint-purple {
+  background: #4a104a;
+}
+
+[data-theme="dark"] .tint-amber {
+  background: #614a12;
+}
+
+[data-theme="light"] .tint-red {
+  background: #d3abab;
+}
+
+[data-theme="light"] .tint-blue {
+  background: #c8c2cf;
+}
+
+[data-theme="light"] .tint-green {
+  background: #b8ccaa;
+}
+
+[data-theme="light"] .tint-purple {
+  background: #c2acb7;
+}
+
+[data-theme="light"] .tint-amber {
+  background: #e2cca6;
+}
+
 /* ── Search bar ────────────────────────── */
 
 #search-bar {
@@ -315,10 +396,59 @@ body.is-pinned #app::before {
   font-weight: 500;
   caret-color: var(--secondary);
   background-color: var(--bg);
-  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
-  background-size: 20px 20px;
   background-position: 0 0;
   background-repeat: repeat;
+  transition: background-image 250ms ease, background-color 250ms ease;
+}
+
+/* ── Per-note background tints ─────────── */
+body.editor-tint-red #editor,
+body.editor-tint-red .editor-incoming {
+  background-color: var(--tint-red);
+}
+
+body.editor-tint-blue #editor,
+body.editor-tint-blue .editor-incoming {
+  background-color: var(--tint-blue);
+}
+
+body.editor-tint-green #editor,
+body.editor-tint-green .editor-incoming {
+  background-color: var(--tint-green);
+}
+
+body.editor-tint-purple #editor,
+body.editor-tint-purple .editor-incoming {
+  background-color: var(--tint-purple);
+}
+
+body.editor-tint-amber #editor,
+body.editor-tint-amber .editor-incoming {
+  background-color: var(--tint-amber);
+}
+
+[data-pattern="dots"] #editor,
+[data-pattern="dots"] .editor-incoming {
+  background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+[data-pattern="lines"] #editor,
+[data-pattern="lines"] .editor-incoming {
+  background-image: linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 100% 24px;
+}
+
+[data-pattern="grid"] #editor,
+[data-pattern="grid"] .editor-incoming {
+  background-image: linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+[data-pattern="none"] #editor,
+[data-pattern="none"] .editor-incoming {
+  background-image: none;
 }
 
 #editor {
@@ -751,6 +881,55 @@ body.light .theme-track {
 
 body.light .theme-thumb {
   transform: translateX(16px);
+}
+
+/* ── Pattern Switch ────────────────────── */
+
+.pattern-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pattern-track {
+  display: flex;
+  background: var(--tertiary);
+  border-radius: 12px;
+  padding: 2px;
+  position: relative;
+}
+
+.pattern-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: 28px;
+  border-radius: 10px;
+  background: var(--secondary);
+  transition: transform 200ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  z-index: 1;
+}
+
+.pattern-segment {
+  width: 28px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-dim);
+  transition: color 200ms ease;
+  cursor: pointer;
+  z-index: 2;
+  position: relative;
+}
+
+.pattern-segment:hover {
+  color: var(--text);
+}
+
+.pattern-segment.active {
+  color: var(--bg);
 }
 
 /* ── Hotkey button ─────────────────────── */

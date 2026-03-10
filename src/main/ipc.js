@@ -19,6 +19,10 @@ function register() {
     return notes.updateNoteContent(id, content);
   });
 
+  ipcMain.handle('notes:updateTint', (_event, id, tint) => {
+    return notes.updateNoteTint(id, tint);
+  });
+
   ipcMain.handle('notes:delete', (_event, id) => {
     return notes.deleteNote(id);
   });
