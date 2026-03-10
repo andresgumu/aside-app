@@ -65,7 +65,8 @@ let lastSwipeTime = 0;
 
 // ── DOM refs ─────────────────────────────
 
-const searchBar = document.getElementById('search-bar');
+const searchOverlay = document.getElementById('search-overlay');
+const searchContainer = document.getElementById('search-container');
 const searchInput = document.getElementById('search-input');
 const searchResults = document.getElementById('search-results');
 const editorViewport = document.getElementById('editor-viewport');
@@ -461,13 +462,19 @@ function openSearch() {
   searchOpen = true;
   searchInput.value = '';
   searchResults.innerHTML = '';
-  searchBar.classList.add('visible');
+  // JS-based responsive mode: check actual window width
+  if (window.innerWidth > 500) {
+    searchContainer.classList.remove('compact');
+  } else {
+    searchContainer.classList.add('compact');
+  }
+  searchOverlay.classList.add('visible');
   searchInput.focus();
 }
 
 function closeSearch() {
   searchOpen = false;
-  searchBar.classList.remove('visible');
+  searchOverlay.classList.remove('visible');
   searchInput.value = '';
   searchResults.innerHTML = '';
   focusEditor();
@@ -1504,6 +1511,12 @@ function bindEvents() {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      closeSearch();
+    }
+  });
+
+  searchOverlay.addEventListener('click', (e) => {
+    if (e.target === searchOverlay) {
       closeSearch();
     }
   });

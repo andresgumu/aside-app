@@ -345,35 +345,65 @@ body.is-pinned #app::before {
   background: #e2cca6;
 }
 
-/* ── Search bar ────────────────────────── */
+/* ── Search overlay ───────────────────── */
 
-#search-bar {
+#search-overlay {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  inset: 0;
   z-index: 15;
-  background: var(--bg);
-  border-bottom: 1px solid var(--text-dim);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 150ms ease;
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition: opacity 200ms ease, backdrop-filter 200ms ease, -webkit-backdrop-filter 200ms ease;
 }
 
-#search-bar.visible {
+#search-overlay.visible {
   opacity: 1;
   pointer-events: auto;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+/* Floating card */
+#search-container {
+  margin-top: 15%;
+  width: 45%;
+  min-width: 200px;
+  max-width: 500px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bg) 92%, var(--text) 8%);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  transform: scale(0.95);
+  opacity: 0;
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+
+#search-overlay.visible #search-container {
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* Compact mode: narrow windows */
+#search-container.compact {
+  margin-top: 12px;
+  width: 88%;
+  max-width: none;
 }
 
 #search-input {
   display: block;
   width: 100%;
-  padding: 10px 48px 10px 16px;
+  padding: 14px 18px;
   background: transparent;
   border: none;
   color: var(--text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   outline: none;
 }
@@ -383,7 +413,7 @@ body.is-pinned #app::before {
 }
 
 #search-results {
-  max-height: 180px;
+  max-height: 220px;
   overflow-y: auto;
 }
 
@@ -391,19 +421,27 @@ body.is-pinned #app::before {
   display: none;
 }
 
+#search-results:not(:empty) {
+  border-top: 1px solid var(--grid-line);
+}
+
 .search-result {
-  padding: 7px 16px;
+  padding: 9px 18px;
   cursor: pointer;
   font-size: 12px;
-  border-top: 1px solid var(--grid-line);
   line-height: 1.5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: background 100ms ease;
 }
 
 .search-result:hover {
   background: var(--control-hover);
+}
+
+.search-result:last-child {
+  border-radius: 0 0 12px 12px;
 }
 
 .search-note-badge {
