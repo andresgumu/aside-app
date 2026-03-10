@@ -473,6 +473,21 @@ function closeSearch() {
   focusEditor();
 }
 
+function stripHtml(html) {
+  if (!html) return '';
+  return html
+    .replace(/<div[^>]*>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/\u200B/g, '')
+    .replace(/^\n/, '');
+}
+
 function runSearch(query) {
   searchResults.innerHTML = '';
   if (!query || query.length < 1) return;
@@ -481,13 +496,13 @@ function runSearch(query) {
   const results = [];
 
   for (let i = 0; i < notes.length; i++) {
-    const content = notes[i].content;
-    const lowerContent = content.toLowerCase();
+    const plainText = stripHtml(notes[i].content);
+    const lowerContent = plainText.toLowerCase();
     let pos = 0;
 
     while ((pos = lowerContent.indexOf(lower, pos)) !== -1) {
-      const matchText = content.substring(pos, pos + query.length);
-      const ctx = extractContext(content, pos, query.length);
+      const matchText = plainText.substring(pos, pos + query.length);
+      const ctx = extractContext(plainText, pos, query.length);
       results.push({ noteIndex: i, matchText, ...ctx });
       pos += query.length;
       if (results.length >= 50) break;
