@@ -610,8 +610,14 @@ function render() {
     return;
   }
   const note = notes[currentIndex];
-  editor.innerHTML = contentToHtml(note.content);
-  noteTimestamp.textContent = formatRelativeTime(note.created_at); // Assuming formatDate is formatRelativeTime
+  if (note.content && note.content.includes('<div class="line"')) {
+    editor.innerHTML = note.content;
+  } else {
+    editor.innerHTML = contentToHtml(note.content);
+    note.content = editor.innerHTML;
+    notesApi.updateContent(note.id, note.content);
+  }
+  noteTimestamp.textContent = formatRelativeTime(note.created_at);
   updateIndicator(currentIndex);
   applyTint(note.tint || null);
 }
@@ -979,15 +985,49 @@ function contentToHtml(text) {
 
 // ── Markdown re-render on input ───────────
 
-function rerenderMarkdown() {
-  const sel = window.getSelection();
-  if (!sel.rangeCount) return;
-  const offset = getCursorOffset();
-  const content = htmlToContent();
-  const newHtml = contentToHtml(content);
-  if (editor.innerHTML === newHtml) return;
-  editor.innerHTML = newHtml;
-  setCursorOffset(offset);
+function updateMathInPlace() {
+  let vars = {};
+  const blocks = Array.from(editor.children);
+  for (const block of blocks) {
+    if (block === editor) continue;
+
+    // Gather text content excluding existing math spans
+    let lineText = '';
+    for (const child of block.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('math-result')) continue;
+      lineText += child.textContent;
+    }
+
+    // Find existing math-result span in this block
+    let existingMath = null;
+    for (const child of block.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('math-result')) {
+        existingMath = child;
+        break;
+      }
+    }
+
+    const res = evaluateLineMath(lineText, vars);
+
+    if (res !== null) {
+      const resultText = '\u2192 ' + res;
+      if (existingMath) {
+        if (existingMath.textContent !== resultText) {
+          existingMath.textContent = resultText;
+        }
+      } else {
+        const mathSpan = document.createElement('span');
+        mathSpan.className = 'math-result';
+        mathSpan.contentEditable = 'false';
+        mathSpan.textContent = resultText;
+        block.appendChild(mathSpan);
+      }
+    } else {
+      if (existingMath) {
+        block.removeChild(existingMath);
+      }
+    }
+  }
 }
 
 function htmlToContent() {
@@ -1104,7 +1144,7 @@ function handleCheckboxClick(e) {
 function saveCurrentNote() {
   if (!notes.length) return;
   const note = notes[currentIndex];
-  const content = htmlToContent();
+  const content = editor.innerHTML;
   note.content = content;
   notesApi.updateContent(note.id, content);
 }
@@ -1458,7 +1498,7 @@ function bindEvents() {
   editor.addEventListener('input', () => {
     handleInputHeadings();
     handleCheckboxTyping();
-    rerenderMarkdown();
+    updateMathInPlace();
     debouncedSave();
     ensureCursorVisible();
   });
@@ -1481,7 +1521,7 @@ function bindEvents() {
           if (prev && prev.nodeType === Node.ELEMENT_NODE && prev.classList.contains('cb')) {
             e.preventDefault();
             prev.remove();
-            rerenderMarkdown();
+            updateMathInPlace();
             debouncedSave();
             return;
           }
@@ -1494,7 +1534,7 @@ function bindEvents() {
         if (nodeBefore && nodeBefore.nodeType === Node.ELEMENT_NODE && nodeBefore.classList.contains('cb')) {
           e.preventDefault();
           nodeBefore.remove();
-          rerenderMarkdown();
+          updateMathInPlace();
           debouncedSave();
           return;
         }
