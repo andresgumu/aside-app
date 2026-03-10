@@ -1502,16 +1502,48 @@ function bindEvents() {
     }
 
     if (e.key === 'Enter') {
+      e.preventDefault();
       const sel = window.getSelection();
       if (!sel.rangeCount) return;
 
       let blockContext = sel.focusNode;
       if (blockContext && blockContext.nodeType === Node.TEXT_NODE) blockContext = blockContext.parentElement;
       const block = blockContext ? blockContext.closest('.line, DIV, P') : null;
+      if (!block || block === editor) {
+        // Fallback: create first line
+        const newDiv = document.createElement('div');
+        newDiv.className = 'line';
+        newDiv.innerHTML = '<br>';
+        editor.appendChild(newDiv);
+        const r = document.createRange();
+        r.setStart(newDiv, 0);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        debouncedSave();
+        return;
+      }
 
-      if (block && (block.classList.contains('heading-1') || block.classList.contains('heading-2'))) {
-        e.preventDefault();
+      // Get text content of block for pattern matching
+      const blockText = block.textContent;
 
+      // Timer command check
+      const timerMatch = blockText.trim().match(/^timer (study|read|stop|pause|resume)$/);
+      if (timerMatch) {
+        const cmd = timerMatch[0];
+        block.innerHTML = '<br>';
+        const r = document.createRange();
+        r.setStart(block, 0);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        debouncedSave();
+        handleTimerCommand(cmd);
+        return;
+      }
+
+      // Heading lines: break out of heading, new line is plain
+      if (block.classList.contains('heading-1') || block.classList.contains('heading-2')) {
         const range = sel.getRangeAt(0);
         const afterRange = document.createRange();
         afterRange.setStart(range.endContainer, range.endOffset);
@@ -1538,78 +1570,148 @@ function bindEvents() {
         return;
       }
 
-      // We still need lineBeforeCursor for timer commands and bullets
-      const content = htmlToContent();
-      const cursorIndex = getCursorOffset();
-      let lineStart = content.lastIndexOf('\n', cursorIndex - 1);
-      lineStart = lineStart === -1 ? 0 : lineStart + 1;
-      const lineBeforeCursor = content.substring(lineStart, cursorIndex);
-
-      const timerMatch = lineBeforeCursor.trim().match(/^timer (study|read|stop|pause|resume)$/);
-      if (timerMatch) {
-        e.preventDefault();
-        const cmd = timerMatch[0];
-        const newContent = content.substring(0, lineStart) + content.substring(cursorIndex);
-        editor.innerHTML = contentToHtml(newContent);
-        setCursorOffset(lineStart);
-        debouncedSave();
-        handleTimerCommand(cmd);
-        return;
-      }
-
-      const cbMatch = lineBeforeCursor.match(/^(\s*(?:-\s+)?\[[ x]\]\s*)/);
-      const listMatch = lineBeforeCursor.match(/^(\s*-\s+)/);
-
+      // Checkbox auto-continue
+      const cbMatch = blockText.match(/^(\s*(?:-\s+)?\[[ x]\]\s*)/);
       if (cbMatch) {
-        e.preventDefault();
         const prefix = cbMatch[1];
-        if (lineBeforeCursor.trim() === prefix.trim()) {
-          const sel = window.getSelection();
-          sel.modify('extend', 'backward', 'lineboundary');
-          document.execCommand('delete');
+        if (blockText.trim() === prefix.trim()) {
+          // Empty checkbox line — clear it
+          block.innerHTML = '<br>';
+          const r = document.createRange();
+          r.setStart(block, 0);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
         } else {
-          document.execCommand('insertLineBreak');
+          // Split at cursor, new line gets checkbox prefix
+          const range = sel.getRangeAt(0);
+          const afterRange = document.createRange();
+          afterRange.setStart(range.endContainer, range.endOffset);
+          afterRange.setEnd(block, block.childNodes.length);
+          const extracted = afterRange.extractContents();
+
+          const newDiv = document.createElement('div');
+          newDiv.className = 'line';
           const newPrefix = prefix.replace(/\[x\]/, '[ ]');
-          document.execCommand('insertText', false, newPrefix);
+          const prefixText = document.createTextNode(newPrefix);
+          newDiv.appendChild(prefixText);
+          if (extracted.textContent.length > 0 || extracted.childNodes.length > 0) {
+            newDiv.appendChild(extracted);
+          }
+
+          block.after(newDiv);
+
+          const newRange = document.createRange();
+          newRange.setStart(prefixText, prefixText.length);
+          newRange.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(newRange);
         }
-        return;
-      } else if (listMatch) {
-        e.preventDefault();
-        const prefix = listMatch[1];
-        if (lineBeforeCursor.trim() === prefix.trim()) {
-          const sel = window.getSelection();
-          sel.modify('extend', 'backward', 'lineboundary');
-          document.execCommand('delete');
-        } else {
-          document.execCommand('insertLineBreak');
-          document.execCommand('insertText', false, prefix);
-        }
+        debouncedSave();
         return;
       }
 
+      // Bullet auto-continue
+      const listMatch = blockText.match(/^(\s*-\s+)/);
+      if (listMatch) {
+        const prefix = listMatch[1];
+        if (blockText.trim() === prefix.trim()) {
+          // Empty bullet line — clear it
+          block.innerHTML = '<br>';
+          const r = document.createRange();
+          r.setStart(block, 0);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        } else {
+          // Split at cursor, new line gets bullet prefix
+          const range = sel.getRangeAt(0);
+          const afterRange = document.createRange();
+          afterRange.setStart(range.endContainer, range.endOffset);
+          afterRange.setEnd(block, block.childNodes.length);
+          const extracted = afterRange.extractContents();
+
+          const newDiv = document.createElement('div');
+          newDiv.className = 'line';
+          const prefixText = document.createTextNode(prefix);
+          newDiv.appendChild(prefixText);
+          if (extracted.textContent.length > 0 || extracted.childNodes.length > 0) {
+            newDiv.appendChild(extracted);
+          }
+
+          block.after(newDiv);
+
+          const newRange = document.createRange();
+          newRange.setStart(prefixText, prefixText.length);
+          newRange.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(newRange);
+        }
+        debouncedSave();
+        return;
+      }
+
+      // Math line: add extra blank line
       const isMathLine = (() => {
         let vars = {};
-        const linesBefore = content.substring(0, lineStart).split('\n');
-        for (const l of linesBefore) evaluateLineMath(l, vars);
-        return evaluateLineMath(lineBeforeCursor, vars) !== null;
+        let curr = block.previousElementSibling;
+        const prevTexts = [];
+        while (curr) {
+          if (curr !== editor) prevTexts.unshift(curr.textContent);
+          curr = curr.previousElementSibling;
+        }
+        for (const l of prevTexts) evaluateLineMath(l, vars);
+        return evaluateLineMath(blockText, vars) !== null;
       })();
 
-      const lineAfterCursorEnd = content.indexOf('\n', cursorIndex);
-      const lineAfterCursor = lineAfterCursorEnd === -1
-        ? content.substring(cursorIndex)
-        : content.substring(cursorIndex, lineAfterCursorEnd);
+      if (isMathLine) {
+        const newDiv1 = document.createElement('div');
+        newDiv1.className = 'line';
+        newDiv1.innerHTML = '<br>';
+        const newDiv2 = document.createElement('div');
+        newDiv2.className = 'line';
+        newDiv2.innerHTML = '<br>';
+        block.after(newDiv1);
+        newDiv1.after(newDiv2);
 
-      if (isMathLine && lineAfterCursor.trim() === '') {
-        e.preventDefault();
-        const newContent = content.substring(0, cursorIndex) + '\n\n' + content.substring(cursorIndex);
-        editor.innerHTML = contentToHtml(newContent);
-        setCursorOffset(cursorIndex + 2);
+        const newRange = document.createRange();
+        newRange.setStart(newDiv2, 0);
+        newRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
         debouncedSave();
         return;
       }
 
-      e.preventDefault();
-      document.execCommand('insertLineBreak');
+      // Default: split line at cursor, content after cursor goes to new div
+      const range = sel.getRangeAt(0);
+      const afterRange = document.createRange();
+      afterRange.setStart(range.endContainer, range.endOffset);
+      afterRange.setEnd(block, block.childNodes.length);
+      const extracted = afterRange.extractContents();
+
+      const newDiv = document.createElement('div');
+      newDiv.className = 'line';
+      if (extracted.textContent.length === 0 && extracted.childNodes.length === 0) {
+        newDiv.innerHTML = '<br>';
+      } else {
+        newDiv.appendChild(extracted);
+      }
+
+      block.after(newDiv);
+
+      // If the current block is now empty, add a <br>
+      if (block.textContent.length === 0 && !block.querySelector('br')) {
+        block.innerHTML = '<br>';
+      }
+
+      const newRange = document.createRange();
+      newRange.setStart(newDiv, 0);
+      newRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+
+      debouncedSave();
       return;
     }
 
