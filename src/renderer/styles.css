@@ -19,8 +19,8 @@
 [data-theme="dark"] {
   --bg: #1E1E1E;
   --text: #E8DCC8;
-  --secondary: #B83400;
-  --tertiary: #790103;
+  --secondary: #358600;
+  --tertiary: #2A520F;
   --text-dim: color-mix(in srgb, var(--text) 40%, transparent);
   --control-hover: color-mix(in srgb, var(--text) 12%, transparent);
   --grid-line: color-mix(in srgb, var(--text) 7%, transparent);
@@ -114,7 +114,6 @@ html, body {
   -webkit-backdrop-filter: blur(8px);
   border-radius: 8px;
   padding: 4px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   opacity: 0;
   pointer-events: none;
   transform-origin: bottom center;
@@ -261,7 +260,7 @@ html, body {
 
 #note-timestamp {
   position: absolute;
-  top: 14px;
+  top: 10px;
   left: 20px;
   right: 20px;
   text-align: right;
@@ -277,7 +276,7 @@ html, body {
 .editor-incoming {
   position: absolute;
   inset: 0;
-  padding: 16px 20px 8px 20px;
+  padding: 32px 20px 8px 20px;
   outline: none;
   overflow-x: hidden;
   word-wrap: break-word;
@@ -548,7 +547,6 @@ code.md-code {
   border-radius: 10px;
   padding: 22px 20px;
   width: calc(100% - 32px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
   transform: translateY(10px) scale(0.98);
   transition: transform 250ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
