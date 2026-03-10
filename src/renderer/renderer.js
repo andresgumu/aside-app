@@ -1552,7 +1552,7 @@ function bindEvents() {
 
         const newDiv = document.createElement('div');
         newDiv.className = 'line';
-        if (extracted.textContent.length === 0 && extracted.childNodes.length === 0) {
+        if (extracted.textContent.length === 0) {
           newDiv.innerHTML = '<br>';
         } else {
           newDiv.appendChild(extracted);
@@ -1595,7 +1595,7 @@ function bindEvents() {
           const newPrefix = prefix.replace(/\[x\]/, '[ ]');
           const prefixText = document.createTextNode(newPrefix);
           newDiv.appendChild(prefixText);
-          if (extracted.textContent.length > 0 || extracted.childNodes.length > 0) {
+          if (extracted.textContent.length > 0) {
             newDiv.appendChild(extracted);
           }
 
@@ -1635,7 +1635,7 @@ function bindEvents() {
           newDiv.className = 'line';
           const prefixText = document.createTextNode(prefix);
           newDiv.appendChild(prefixText);
-          if (extracted.textContent.length > 0 || extracted.childNodes.length > 0) {
+          if (extracted.textContent.length > 0) {
             newDiv.appendChild(extracted);
           }
 
@@ -1692,7 +1692,7 @@ function bindEvents() {
 
       const newDiv = document.createElement('div');
       newDiv.className = 'line';
-      if (extracted.textContent.length === 0 && extracted.childNodes.length === 0) {
+      if (extracted.textContent.length === 0) {
         newDiv.innerHTML = '<br>';
       } else {
         newDiv.appendChild(extracted);
