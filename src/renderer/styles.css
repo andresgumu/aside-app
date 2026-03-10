@@ -529,7 +529,7 @@ code.md-code {
   white-space: nowrap;
   pointer-events: none;
   display: none;
-  z-index: 20;
+  z-index: 40;
 }
 
 #toast.visible {

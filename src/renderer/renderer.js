@@ -158,25 +158,41 @@ function openSettings() {
 
 function closeSettings() {
   settingsOpen = false;
-  recordingHotkey = false;
-  recordingPreset = null;
-  hotkeyBtn.classList.remove('recording');
-  Array.from(presetsList.querySelectorAll('.preset-hotkey-btn')).forEach(btn => btn.classList.remove('recording'));
+  if (recordingHotkey) {
+    cancelHotkeyRecording();
+  }
   settingsOverlay.classList.remove('visible');
   focusEditor();
+}
+
+function cancelHotkeyRecording() {
+  if (!recordingHotkey) return;
+  recordingHotkey = false;
+  window.aside.window.registerHotkeys();
+
+  if (!recordingPreset) {
+    hotkeyBtn.classList.remove('recording');
+    hotkeyBtn.textContent = hotkey;
+  } else {
+    const btn = document.getElementById(`preset-hotkey-${recordingPreset}`);
+    if (btn) {
+      btn.classList.remove('recording');
+      btn.textContent = presetHotkeys[recordingPreset] || '–';
+    }
+  }
+  recordingPreset = null;
 }
 
 function startHotkeyRecording(preset = null) {
   recordingHotkey = true;
   recordingPreset = preset;
+  window.aside.window.unregisterHotkeys();
 
   if (!preset) {
     hotkeyBtn.textContent = 'press keys…';
     hotkeyBtn.classList.add('recording');
   } else {
-    // Reset all preset buttons in case one was already recording
     Array.from(presetsList.querySelectorAll('.preset-hotkey-btn')).forEach(btn => btn.classList.remove('recording'));
-
     const btn = document.getElementById(`preset-hotkey-${preset}`);
     if (btn) {
       btn.textContent = 'press keys…';
@@ -205,43 +221,57 @@ function keyEventToAccelerator(e) {
 
 async function applyHotkey(accel, preset = null) {
   recordingHotkey = false;
+  window.aside.window.registerHotkeys();
 
   if (!preset) {
     hotkeyBtn.classList.remove('recording');
     const result = await window.aside.window.setHotkey(accel);
-    if (result.error) {
+
+    if (result.action === 'error') {
       hotkeyBtn.textContent = hotkey;
-      showToast(result.error);
+      showToast(result.message || 'invalid hotkey');
+    } else if (result.action === 'noop') {
+      hotkeyBtn.textContent = hotkey;
     } else {
       hotkey = result.hotkey;
       hotkeyBtn.textContent = hotkey;
+      if (result.action === 'reassigned') {
+        renderPresetsList(); // refresh to show old preset is cleared
+        showToast(`Bound ${hotkey} to Global Toggle — removed from ${PRESET_LABELS[result.oldPreset]}`);
+      } else {
+        showToast(`Bound ${hotkey} to Global Toggle`);
+      }
     }
   } else {
-    const btn = document.getElementById(`preset-hotkey-${preset}`);
-    if (btn) btn.classList.remove('recording');
-
-    // Allow clearing hotkeys using delete/backspace
     if (accel === 'Delete' || accel === 'Backspace') accel = '';
 
     const result = await window.aside.window.setPresetHotkey(preset, accel);
-    if (result.error) {
-      if (btn) btn.textContent = presetHotkeys[preset] || '–';
-      showToast(result.error);
-    } else {
-      presetHotkeys[preset] = result.hotkey || '';
-      if (btn) btn.textContent = presetHotkeys[preset] || '–';
+
+    if (result.action === 'error') {
+      showToast(result.message || 'invalid hotkey');
+    } else if (result.action === 'cleared') {
+      presetHotkeys[preset] = '';
+    } else if (result.action === 'reassigned') {
+      presetHotkeys[preset] = result.hotkey;
+      presetHotkeys[result.oldPreset] = '';
+      showToast(`Bound ${accel} to ${PRESET_LABELS[preset]} — removed from ${PRESET_LABELS[result.oldPreset]}`);
+    } else if (result.action === 'bound') {
+      presetHotkeys[preset] = result.hotkey;
+      showToast(`Bound ${accel} to ${PRESET_LABELS[preset]}`);
     }
+
+    renderPresetsList(); // fully rerender the list to clean inputs across all buttons
   }
 }
 
 const PRESET_LABELS = {
-  'bottom-right': 'Bottom right',
-  'bottom-left': 'Bottom left',
-  'top-right': 'Top right',
-  'top-left': 'Top left',
-  'center': 'Center',
-  'left-half': 'Left half',
-  'right-half': 'Right half'
+  'bottom-right': '↘ Bottom Right Corner',
+  'bottom-left': '↙ Bottom Left Corner',
+  'top-right': '↗ Top Right Corner',
+  'top-left': '↖ Top Left Corner',
+  'center': '⊡ Center Screen',
+  'left-half': '◧ Left Half Screen',
+  'right-half': '◨ Right Half Screen'
 };
 
 function renderPresetsList() {
@@ -1350,9 +1380,7 @@ function bindEvents() {
       if (recordingHotkey) {
         e.preventDefault();
         if (e.key === 'Escape') {
-          recordingHotkey = false;
-          hotkeyBtn.classList.remove('recording');
-          hotkeyBtn.textContent = hotkey;
+          cancelHotkeyRecording();
           return;
         }
         const accel = keyEventToAccelerator(e);

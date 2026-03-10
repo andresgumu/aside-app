@@ -166,36 +166,72 @@ app.whenReady().then(() => {
     return { pinned };
   });
 
+  ipcMain.handle('window:unregisterHotkeys', () => {
+    globalShortcut.unregisterAll();
+  });
+
+  ipcMain.handle('window:registerHotkeys', () => {
+    registerGlobalHotkeys();
+  });
+
   ipcMain.handle('window:setHotkey', (_event, hotkey) => {
+    const globalToggle = settings.getSetting('global_hotkey') || 'Alt+A';
+    if (!hotkey) {
+      return { action: 'error', message: 'invalid hotkey' };
+    }
+    if (hotkey === globalToggle) {
+      return { action: 'noop' };
+    }
+
     const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
-    const conflict = Object.values(presetHotkeys).includes(hotkey);
+    let oldPreset = null;
+    const conflict = Object.entries(presetHotkeys).find(([p, h]) => h === hotkey);
+
     if (conflict) {
-      return { error: 'hotkey already in use' };
+      oldPreset = conflict[0];
+      presetHotkeys[oldPreset] = '';
+      settings.setSetting('preset_hotkeys', presetHotkeys);
     }
 
     try {
       globalShortcut.unregisterAll();
       settings.setSetting('global_hotkey', hotkey);
       registerGlobalHotkeys();
-      return { hotkey };
+      return { action: oldPreset ? 'reassigned' : 'bound', hotkey, oldPreset };
     } catch {
       registerGlobalHotkeys();
-      return { error: 'invalid hotkey' };
+      return { action: 'error', message: 'invalid hotkey' };
     }
   });
 
   ipcMain.handle('window:setPresetHotkey', (_event, preset, hotkey) => {
+    if (!hotkey) {
+      const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
+      presetHotkeys[preset] = '';
+      try {
+        globalShortcut.unregisterAll();
+        settings.setSetting('preset_hotkeys', presetHotkeys);
+        registerGlobalHotkeys();
+        return { action: 'cleared' };
+      } catch {
+        registerGlobalHotkeys();
+        return { action: 'error', message: 'failed to clear hotkey' };
+      }
+    }
+
     const globalToggle = settings.getSetting('global_hotkey') || 'Alt+A';
-    if (hotkey && hotkey === globalToggle) {
-      return { error: 'hotkey already in use' };
+    if (hotkey === globalToggle) {
+      return { action: 'error', message: 'Cannot use the global toggle hotkey' };
     }
 
     const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
+    let oldPreset = null;
 
-    // Check conflicts with other presets
     for (const [p, h] of Object.entries(presetHotkeys)) {
-      if (p !== preset && h && h === hotkey) {
-        return { error: 'hotkey already in use' };
+      if (h === hotkey) {
+        if (p === preset) return { action: 'noop' };
+        oldPreset = p;
+        presetHotkeys[p] = '';
       }
     }
 
@@ -205,10 +241,10 @@ app.whenReady().then(() => {
       globalShortcut.unregisterAll();
       settings.setSetting('preset_hotkeys', presetHotkeys);
       registerGlobalHotkeys();
-      return { hotkey };
+      return { action: oldPreset ? 'reassigned' : 'bound', hotkey, oldPreset };
     } catch {
       registerGlobalHotkeys();
-      return { error: 'invalid hotkey' };
+      return { action: 'error', message: 'invalid hotkey' };
     }
   });
 
