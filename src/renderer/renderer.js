@@ -38,10 +38,12 @@ let theme = 'dark';
 let fontSize = 24;
 let hotkey = 'Alt+A';
 let windowPosition = 'bottom-right';
+let presetHotkeys = {};
 let pinned = false;
 let appOpacity = 85;
 let settingsOpen = false;
 let recordingHotkey = false;
+let recordingPreset = null; // null if global, else the preset name
 let animating = false;
 let searchOpen = false;
 let saveTimer = null;
@@ -70,7 +72,7 @@ const controlsTrigger = document.getElementById('controls-trigger');
 const toastEl = document.getElementById('toast');
 const settingsOverlay = document.getElementById('settings-overlay');
 const hotkeyBtn = document.getElementById('hotkey-btn');
-const positionSelect = document.getElementById('position-select');
+const presetsList = document.getElementById('presets-list');
 const fontSizeSlider = document.getElementById('font-size-slider');
 const fontSizeValue = document.getElementById('font-size-value');
 const opacitySlider = document.getElementById('opacity-slider');
@@ -84,13 +86,14 @@ async function init() {
   fontSize = settings.font_size || 24;
   hotkey = settings.global_hotkey || 'Alt+A';
   windowPosition = settings.window_position || 'bottom-right';
+  presetHotkeys = settings.preset_hotkeys || {};
   appOpacity = settings.opacity !== undefined ? settings.opacity : 85;
 
   applyTheme();
   applyFontSize();
   // Apply initial opacity based on pinned state
   window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
-  
+
   deleteBtn.innerHTML = ICON_CLOSE;
   pinBtn.innerHTML = ICON_PIN;
   settingsBtn.innerHTML = ICON_GEAR;
@@ -144,7 +147,8 @@ function openSettings() {
   settingsOpen = true;
   hotkeyBtn.textContent = hotkey;
   hotkeyBtn.classList.remove('recording');
-  positionSelect.value = windowPosition;
+  recordingPreset = null;
+  renderPresetsList();
   fontSizeSlider.value = Math.min(Math.max(fontSize, 12), 20);
   fontSizeValue.textContent = fontSizeSlider.value + 'px';
   opacitySlider.value = appOpacity;
@@ -155,15 +159,30 @@ function openSettings() {
 function closeSettings() {
   settingsOpen = false;
   recordingHotkey = false;
+  recordingPreset = null;
   hotkeyBtn.classList.remove('recording');
+  Array.from(presetsList.querySelectorAll('.preset-hotkey-btn')).forEach(btn => btn.classList.remove('recording'));
   settingsOverlay.classList.remove('visible');
   focusEditor();
 }
 
-function startHotkeyRecording() {
+function startHotkeyRecording(preset = null) {
   recordingHotkey = true;
-  hotkeyBtn.textContent = 'press keys…';
-  hotkeyBtn.classList.add('recording');
+  recordingPreset = preset;
+
+  if (!preset) {
+    hotkeyBtn.textContent = 'press keys…';
+    hotkeyBtn.classList.add('recording');
+  } else {
+    // Reset all preset buttons in case one was already recording
+    Array.from(presetsList.querySelectorAll('.preset-hotkey-btn')).forEach(btn => btn.classList.remove('recording'));
+
+    const btn = document.getElementById(`preset-hotkey-${preset}`);
+    if (btn) {
+      btn.textContent = 'press keys…';
+      btn.classList.add('recording');
+    }
+  }
 }
 
 function keyEventToAccelerator(e) {
@@ -184,23 +203,85 @@ function keyEventToAccelerator(e) {
   return parts.join('+');
 }
 
-async function applyHotkey(accel) {
+async function applyHotkey(accel, preset = null) {
   recordingHotkey = false;
-  hotkeyBtn.classList.remove('recording');
-  const result = await window.aside.window.setHotkey(accel);
-  if (result.error) {
-    hotkeyBtn.textContent = hotkey;
-    showToast(result.error);
+
+  if (!preset) {
+    hotkeyBtn.classList.remove('recording');
+    const result = await window.aside.window.setHotkey(accel);
+    if (result.error) {
+      hotkeyBtn.textContent = hotkey;
+      showToast(result.error);
+    } else {
+      hotkey = result.hotkey;
+      hotkeyBtn.textContent = hotkey;
+    }
   } else {
-    hotkey = result.hotkey;
-    hotkeyBtn.textContent = hotkey;
+    const btn = document.getElementById(`preset-hotkey-${preset}`);
+    if (btn) btn.classList.remove('recording');
+
+    // Allow clearing hotkeys using delete/backspace
+    if (accel === 'Delete' || accel === 'Backspace') accel = '';
+
+    const result = await window.aside.window.setPresetHotkey(preset, accel);
+    if (result.error) {
+      if (btn) btn.textContent = presetHotkeys[preset] || '–';
+      showToast(result.error);
+    } else {
+      presetHotkeys[preset] = result.hotkey || '';
+      if (btn) btn.textContent = presetHotkeys[preset] || '–';
+    }
+  }
+}
+
+const PRESET_LABELS = {
+  'bottom-right': 'Bottom right',
+  'bottom-left': 'Bottom left',
+  'top-right': 'Top right',
+  'top-left': 'Top left',
+  'center': 'Center',
+  'left-half': 'Left half',
+  'right-half': 'Right half'
+};
+
+function renderPresetsList() {
+  presetsList.innerHTML = '';
+
+  for (const [key, label] of Object.entries(PRESET_LABELS)) {
+    const row = document.createElement('div');
+    row.className = 'preset-row' + (windowPosition === key ? ' active' : '');
+    row.onclick = (e) => {
+      // Don't trigger if clicking the hotkey button
+      if (e.target.closest('button')) return;
+      applyPosition(key);
+      Array.from(presetsList.querySelectorAll('.preset-row')).forEach(r => r.classList.remove('active'));
+      row.classList.add('active');
+    };
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'preset-label';
+    labelSpan.textContent = label;
+
+    const hkBtn = document.createElement('button');
+    hkBtn.id = `preset-hotkey-${key}`;
+    hkBtn.className = 'preset-hotkey-btn';
+    hkBtn.textContent = presetHotkeys[key] || '–';
+    hkBtn.title = 'Set preset shortcut';
+    hkBtn.onclick = (e) => {
+      e.stopPropagation();
+      startHotkeyRecording(key);
+    };
+
+    row.appendChild(labelSpan);
+    row.appendChild(hkBtn);
+    presetsList.appendChild(row);
   }
 }
 
 async function applyPosition(pos) {
   windowPosition = pos;
   await settingsApi.set('window_position', pos);
-  window.aside.window.reposition();
+  window.aside.window.reposition(true);
 }
 
 function applyFontSizeFromSlider(val) {
@@ -441,12 +522,12 @@ function setTextOffset(container, target) {
     for (const child of Array.from(node.childNodes)) {
       if (found) return;
       if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
-      
+
       if (child.nodeType === Node.TEXT_NODE) {
         const text = child.textContent;
         let logicalLen = 0;
         for (let i = 0; i < text.length; i++) if (text[i] !== '\u200B') logicalLen++;
-        
+
         if (count + logicalLen >= target) {
           let desired = target - count;
           let logical = 0;
@@ -494,7 +575,7 @@ function setTextOffset(container, target) {
     range.selectNodeContents(container);
     range.collapse(false);
   }
-  
+
   const sel = window.getSelection();
   sel.removeAllRanges();
   sel.addRange(range);
@@ -629,7 +710,7 @@ function evaluateLineMath(line, vars) {
   let expr = trimmed;
   let varName = null;
   const eqIndex = trimmed.indexOf('=');
-  
+
   if (eqIndex !== -1 && eqIndex === trimmed.lastIndexOf('=')) {
     const left = trimmed.substring(0, eqIndex).trim();
     if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(left)) {
@@ -640,7 +721,7 @@ function evaluateLineMath(line, vars) {
 
   const noSpace = expr.replace(/\s+/g, '');
   if (!noSpace) return null;
-  
+
   if (!varName && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(noSpace)) return null;
 
   const result = evaluateExpression(expr, vars);
@@ -669,7 +750,7 @@ function contentToHtml(text) {
     if (mathResult !== null) {
       out += `<span class="math-result" contenteditable="false">→ ${mathResult}</span>`;
     }
-    
+
     return out;
   }).join('<br>');
 }
@@ -953,25 +1034,25 @@ function updateTimerUI() {
     timerUi.textContent = '';
     return;
   }
-  
+
   footerCenter.classList.add('timer-active');
-  
+
   if (timerState.paused) timerUi.classList.add('paused');
   else timerUi.classList.remove('paused');
-  
+
   const m = Math.floor(timerState.remaining / 60);
   let s = timerState.remaining % 60;
   if (s < 10) s = '0' + s;
-  
+
   timerUi.textContent = `${m}:${s}`;
 }
 
 function startTimer(mode) {
   if (timerState && !timerState.paused && timerInterval) return;
   if (timerInterval) clearInterval(timerInterval);
-  
+
   const totalSecs = mode === 'study' ? 55 * 60 : 30 * 60;
-  
+
   timerState = {
     mode,
     phase: mode === 'study' ? 'work' : 'read',
@@ -979,7 +1060,7 @@ function startTimer(mode) {
     remaining: totalSecs,
     paused: false
   };
-  
+
   updateTimerUI();
   timerInterval = setInterval(timerTick, 1000);
 }
@@ -1009,7 +1090,7 @@ function timerTick() {
   if (!timerState || timerState.paused) return;
   timerState.remaining--;
   updateTimerUI();
-  
+
   if (timerState.remaining <= 0) {
     if (timerState.mode === 'study') {
       if (timerState.phase === 'work') {
@@ -1077,15 +1158,15 @@ function ensureCursorVisible() {
   }
 
   const editorRect = editor.getBoundingClientRect();
-  
+
   const cursorTop = rect.top - editorRect.top + editor.scrollTop;
   const cursorBottom = cursorTop + rect.height;
-  
+
   const viewportHeight = editor.clientHeight;
   const currentScroll = editor.scrollTop;
-  
+
   const pad = 24;
-  
+
   if (cursorBottom > currentScroll + viewportHeight - pad) {
     editor.scrollTop = cursorBottom - viewportHeight + pad;
   } else if (cursorTop < currentScroll + pad) {
@@ -1105,10 +1186,8 @@ function bindEvents() {
   settingsOverlay.addEventListener('click', (e) => {
     if (e.target === settingsOverlay) closeSettings();
   });
-  hotkeyBtn.addEventListener('click', startHotkeyRecording);
-  positionSelect.addEventListener('change', () => {
-    applyPosition(positionSelect.value);
-  });
+  hotkeyBtn.addEventListener('click', () => startHotkeyRecording(null));
+
   fontSizeSlider.addEventListener('input', () => {
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value, 10));
   });
@@ -1182,7 +1261,7 @@ function bindEvents() {
         let lineStart = content.lastIndexOf('\n', cursorIndex - 1);
         lineStart = lineStart === -1 ? 0 : lineStart + 1;
         const lineBeforeCursor = content.substring(lineStart, cursorIndex);
-        
+
         const timerMatch = lineBeforeCursor.trim().match(/^timer (study|read|stop|pause|resume)$/);
         if (timerMatch) {
           e.preventDefault();
@@ -1233,10 +1312,10 @@ function bindEvents() {
         })();
 
         const lineAfterCursorEnd = content.indexOf('\n', cursorIndex);
-        const lineAfterCursor = lineAfterCursorEnd === -1 
+        const lineAfterCursor = lineAfterCursorEnd === -1
           ? content.substring(cursorIndex)
           : content.substring(cursorIndex, lineAfterCursorEnd);
-        
+
         if (isMathLine && lineAfterCursor.trim() === '') {
           e.preventDefault();
           const newContent = content.substring(0, cursorIndex) + '\n\n' + content.substring(cursorIndex);
@@ -1270,7 +1349,7 @@ function bindEvents() {
           return;
         }
         const accel = keyEventToAccelerator(e);
-        if (accel) applyHotkey(accel);
+        if (accel) applyHotkey(accel, recordingPreset);
         return;
       }
       if (e.key === 'Escape') {

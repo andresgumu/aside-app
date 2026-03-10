@@ -49,6 +49,7 @@ function seedDefaults() {
     theme: '"dark"',
     window_position: '"bottom-right"',
     font_size: '24',
+    preset_hotkeys: '{}',
   };
 
   const tx = db.transaction(() => {

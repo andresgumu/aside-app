@@ -640,48 +640,65 @@ code.md-code {
   font-style: italic;
 }
 
-/* ── Select dropdown ───────────────────── */
+/* ── Select dropdown & Presets ─────────── */
 
-.select-wrap {
-  position: relative;
+#presets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
 }
 
-.select-wrap::after {
-  content: '';
-  position: absolute;
-  right: 9px;
-  top: 50%;
-  transform: translateY(-50%);
-  border-left: 3.5px solid transparent;
-  border-right: 3.5px solid transparent;
-  border-top: 4.5px solid var(--text-dim);
-  pointer-events: none;
-}
-
-.select-wrap select {
-  appearance: none;
-  -webkit-appearance: none;
-  background: transparent;
-  color: var(--text);
-  border: 1px solid var(--control-hover);
+.preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
   border-radius: 6px;
-  padding: 5px 26px 5px 10px;
-  font-family: inherit;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.preset-row:hover {
+  background: var(--control-hover);
+}
+
+.preset-row.active {
+  background: var(--control-hover);
+  border-color: var(--secondary);
+}
+
+.preset-label {
   font-size: 12px;
   font-weight: 500;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 150ms ease;
-}
-
-.select-wrap select option {
-  background: var(--bg);
   color: var(--text);
 }
 
-.select-wrap select:hover,
-.select-wrap select:focus {
+.preset-hotkey-btn {
+  background: transparent;
+  border: 1px solid var(--control-hover);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  min-width: 50px;
+  text-align: center;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.preset-hotkey-btn:hover {
   border-color: var(--text-dim);
+  color: var(--text);
+}
+
+.preset-hotkey-btn.recording {
+  border-color: var(--tertiary);
+  color: var(--tertiary);
+  font-style: italic;
 }
 
 /* ── Sliders ───────────────────────────── */

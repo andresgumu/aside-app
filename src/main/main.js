@@ -9,22 +9,49 @@ let mainWindow = null;
 let pinned = false;
 
 const POSITION_MAP = {
-  'bottom-right': (sw, sh, ww, wh) => ({ x: sw - ww - 25, y: sh - wh - 25 }),
-  'bottom-left': (_sw, sh, _ww, wh) => ({ x: 25, y: sh - wh - 25 }),
-  'top-right': (sw, _sh, ww) => ({ x: sw - ww - 25, y: 25 }),
-  'top-left': () => ({ x: 25, y: 25 }),
+  'bottom-right': (sw, sh) => {
+    const ww = Math.floor(sw * 0.24);
+    const wh = Math.floor(sh * 0.50);
+    return { width: ww, height: wh, x: sw - ww - 25, y: sh - wh - 25 };
+  },
+  'bottom-left': (sw, sh) => {
+    const ww = Math.floor(sw * 0.24);
+    const wh = Math.floor(sh * 0.50);
+    return { width: ww, height: wh, x: 25, y: sh - wh - 25 };
+  },
+  'top-right': (sw, sh) => {
+    const ww = Math.floor(sw * 0.24);
+    const wh = Math.floor(sh * 0.50);
+    return { width: ww, height: wh, x: sw - ww - 25, y: 25 };
+  },
+  'top-left': (sw, sh) => {
+    const ww = Math.floor(sw * 0.24);
+    const wh = Math.floor(sh * 0.50);
+    return { width: ww, height: wh, x: 25, y: 25 };
+  },
+  'center': (sw, sh) => {
+    const ww = Math.floor(sw * 0.35);
+    const wh = Math.floor(sh * 0.30);
+    return { width: ww, height: wh, x: Math.floor((sw - ww) / 2), y: Math.floor((sh - wh) / 2) };
+  },
+  'left-half': (sw, sh) => {
+    const ww = Math.floor(sw * 0.50);
+    const wh = sh - 50;
+    return { width: ww, height: wh, x: 25, y: 25 };
+  },
+  'right-half': (sw, sh) => {
+    const ww = Math.floor(sw * 0.50);
+    const wh = sh - 50;
+    return { width: ww, height: wh, x: sw - ww - 25, y: 25 };
+  }
 };
 
 function computeWindowBounds() {
   const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
-  const ww = Math.floor(sw * 0.24);
-  const wh = Math.floor(sh * 0.50);
 
   const posKey = settings.getSetting('window_position') || 'bottom-right';
   const calcPos = POSITION_MAP[posKey] || POSITION_MAP['bottom-right'];
-  const { x, y } = calcPos(sw, sh, ww, wh);
-
-  return { width: ww, height: wh, x, y };
+  return calcPos(sw, sh);
 }
 
 function createWindow() {
@@ -81,10 +108,46 @@ function toggleWindow() {
   }
 }
 
-function registerGlobalHotkey() {
-  const hotkey = settings.getSetting('global_hotkey') || 'Alt+A';
+function registerGlobalHotkeys() {
+  const globalToggle = settings.getSetting('global_hotkey') || 'Alt+A';
+  const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
+
   globalShortcut.unregisterAll();
-  globalShortcut.register(hotkey, toggleWindow);
+
+  try {
+    globalShortcut.register(globalToggle, toggleWindow);
+  } catch (err) {
+    console.error('Failed to register global toggle hotkey:', globalToggle);
+  }
+
+  for (const [preset, hotkey] of Object.entries(presetHotkeys)) {
+    if (!hotkey) continue;
+    try {
+      globalShortcut.register(hotkey, () => {
+        applyPreset(preset);
+      });
+    } catch (err) {
+      console.error(`Failed to register preset hotkey for ${preset}:`, hotkey);
+    }
+  }
+}
+
+function applyPreset(preset) {
+  settings.setSetting('window_position', preset);
+  if (mainWindow) {
+    if (!mainWindow.isVisible()) {
+      const bounds = computeWindowBounds();
+      mainWindow.setBounds(bounds);
+      mainWindow.show();
+      mainWindow.focus();
+    } else {
+      const bounds = computeWindowBounds();
+      mainWindow.setBounds(bounds, { animate: true });
+      mainWindow.focus();
+    }
+  } else {
+    toggleWindow();
+  }
 }
 
 app.whenReady().then(() => {
@@ -104,21 +167,55 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('window:setHotkey', (_event, hotkey) => {
+    const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
+    const conflict = Object.values(presetHotkeys).includes(hotkey);
+    if (conflict) {
+      return { error: 'hotkey already in use' };
+    }
+
     try {
       globalShortcut.unregisterAll();
-      globalShortcut.register(hotkey, toggleWindow);
       settings.setSetting('global_hotkey', hotkey);
+      registerGlobalHotkeys();
       return { hotkey };
     } catch {
-      registerGlobalHotkey();
+      registerGlobalHotkeys();
       return { error: 'invalid hotkey' };
     }
   });
 
-  ipcMain.handle('window:reposition', () => {
+  ipcMain.handle('window:setPresetHotkey', (_event, preset, hotkey) => {
+    const globalToggle = settings.getSetting('global_hotkey') || 'Alt+A';
+    if (hotkey && hotkey === globalToggle) {
+      return { error: 'hotkey already in use' };
+    }
+
+    const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
+
+    // Check conflicts with other presets
+    for (const [p, h] of Object.entries(presetHotkeys)) {
+      if (p !== preset && h && h === hotkey) {
+        return { error: 'hotkey already in use' };
+      }
+    }
+
+    presetHotkeys[preset] = hotkey;
+
+    try {
+      globalShortcut.unregisterAll();
+      settings.setSetting('preset_hotkeys', presetHotkeys);
+      registerGlobalHotkeys();
+      return { hotkey };
+    } catch {
+      registerGlobalHotkeys();
+      return { error: 'invalid hotkey' };
+    }
+  });
+
+  ipcMain.handle('window:reposition', (_event, animate = false) => {
     if (!mainWindow) return;
     const bounds = computeWindowBounds();
-    mainWindow.setBounds(bounds);
+    mainWindow.setBounds(bounds, animate ? { animate: true } : undefined);
     return bounds;
   });
 
@@ -140,7 +237,7 @@ app.whenReady().then(() => {
     }
   });
 
-  registerGlobalHotkey();
+  registerGlobalHotkeys();
   createWindow();
 });
 
