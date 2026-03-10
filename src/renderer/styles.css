@@ -558,14 +558,36 @@ body.editor-tint-amber .editor-incoming {
   opacity: 0.3;
 }
 
+#editor i,
+#editor em,
+.editor-incoming i,
+.editor-incoming em {
+  font-style: italic;
+}
+
 #editor strong,
 .editor-incoming strong {
   font-weight: 700;
 }
 
-#editor em,
-.editor-incoming em {
-  font-style: italic;
+#editor .line.heading-1,
+.editor-incoming .line.heading-1 {
+  font-size: 1.75em;
+  font-weight: 700;
+  color: var(--secondary);
+  display: block;
+  margin-top: 0.5em;
+  margin-bottom: 10px;
+}
+
+#editor .line.heading-2,
+.editor-incoming .line.heading-2 {
+  font-size: 1.25em;
+  font-weight: 700;
+  color: var(--secondary);
+  display: block;
+  margin-top: 0.5em;
+  margin-bottom: 10px;
 }
 
 code.md-code {

@@ -628,115 +628,164 @@ function esc(s) {
 
 // ── Cursor offset helpers ─────────────────
 
-function getCursorContext() {
+function getCursorOffset() {
   const sel = window.getSelection();
-  if (!sel.rangeCount) return null;
+  if (!sel.rangeCount) return 0;
   const range = sel.getRangeAt(0);
-
-  const marker = document.createElement('span');
-  marker.id = 'cursor-marker';
+  const marker = document.createTextNode('\uE000');
   range.insertNode(marker);
 
-  let out = '';
-  let cursorIndex = -1;
+  const content = htmlToContent();
+  const offset = content.indexOf('\uE000');
+
+  marker.parentNode.removeChild(marker);
+  editor.normalize();
+
+  return offset !== -1 ? offset : 0;
+}
+
+function setCursorOffset(target) {
+  let outLen = 0;
+  let lastChar = '';
+  let rangeInfo = null;
 
   function walk(node) {
+    if (rangeInfo) return;
     for (const child of Array.from(node.childNodes)) {
+      if (rangeInfo) return;
       if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
-      if (child.id === 'cursor-marker') {
-        cursorIndex = out.length;
-      } else if (child.nodeType === Node.TEXT_NODE) {
-        out += child.textContent.replace(/\u200B/g, '');
+
+      if (child.nodeType === Node.TEXT_NODE) {
+        const text = child.textContent;
+        for (let i = 0; i < text.length; i++) {
+          if (outLen === target) {
+            rangeInfo = { node: child, offset: i };
+            return;
+          }
+          if (text[i] !== '\u200B') {
+            outLen++;
+            lastChar = text[i];
+          }
+        }
+        if (outLen >= target && !rangeInfo) {
+          rangeInfo = { node: child, offset: text.length };
+          return;
+        }
+
       } else if (child.nodeName === 'BR') {
-        out += '\n';
+        if (outLen === target) {
+          rangeInfo = { node: child.parentNode, offset: Array.from(child.parentNode.childNodes).indexOf(child) };
+          return;
+        }
+        outLen += 1;
+        lastChar = '\n';
+
       } else if (child.classList && child.classList.contains('cb')) {
-        out += child.classList.contains('checked') ? '[x]' : '[ ]';
+        const len = 3;
+        if (outLen + len >= target) {
+          rangeInfo = { node: child.parentNode, offset: Array.from(child.parentNode.childNodes).indexOf(child) + 1 };
+          return;
+        }
+        outLen += len;
+        lastChar = ']';
+
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
-        if (isBlock && out.length > 0 && !out.endsWith('\n')) out += '\n';
+        let prefix = '';
+        if (child.classList.contains('heading-1')) prefix = '# ';
+        else if (child.classList.contains('heading-2')) prefix = '## ';
+
+        if (prefix) {
+          if (outLen + prefix.length >= target) {
+            rangeInfo = { node: child, offset: 0 };
+            return;
+          }
+          outLen += prefix.length;
+          lastChar = ' ';
+        }
+
         walk(child);
+        if (rangeInfo) return;
+
+        if (isBlock && outLen > 0 && lastChar !== '\n') {
+          if (outLen === target) {
+            rangeInfo = { node: child, offset: child.childNodes.length };
+            return;
+          }
+          outLen += 1;
+          lastChar = '\n';
+        }
       }
     }
   }
 
   walk(editor);
-  marker.remove();
-  editor.normalize();
-  return { content: out, cursorIndex };
-}
-
-function getTextOffset() {
-  const ctx = getCursorContext();
-  return ctx ? ctx.cursorIndex : 0;
-}
-
-function setTextOffset(container, target) {
-  let count = 0;
-  let found = false;
-  let range = document.createRange();
-
-  function walk(node) {
-    if (found) return;
-    for (const child of Array.from(node.childNodes)) {
-      if (found) return;
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
-
-      if (child.nodeType === Node.TEXT_NODE) {
-        const text = child.textContent;
-        let logicalLen = 0;
-        for (let i = 0; i < text.length; i++) if (text[i] !== '\u200B') logicalLen++;
-
-        if (count + logicalLen >= target) {
-          let desired = target - count;
-          let logical = 0;
-          let rawIdx = 0;
-          while (logical < desired && rawIdx < text.length) {
-            if (text[rawIdx] !== '\u200B') logical++;
-            rawIdx++;
-          }
-          range.setStart(child, rawIdx);
-          range.collapse(true);
-          found = true;
-          return;
-        }
-        count += logicalLen;
-      } else if (child.nodeName === 'BR') {
-        if (count + 1 > target) {
-          range.setStartBefore(child);
-          range.collapse(true);
-          found = true;
-          return;
-        } else if (count + 1 === target) {
-          range.setStartAfter(child);
-          range.collapse(true);
-          found = true;
-          return;
-        }
-        count += 1;
-      } else if (child.classList && child.classList.contains('cb')) {
-        let len = 3; // [ ] or [x]
-        if (count + len >= target) {
-          range.setStartAfter(child);
-          range.collapse(true);
-          found = true;
-          return;
-        }
-        count += len;
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        walk(child);
-      }
-    }
-  }
-
-  walk(container);
-  if (!found) {
-    range.selectNodeContents(container);
-    range.collapse(false);
-  }
 
   const sel = window.getSelection();
   sel.removeAllRanges();
+  const range = document.createRange();
+  if (rangeInfo) {
+    range.setStart(rangeInfo.node, rangeInfo.offset);
+  } else {
+    range.setStart(editor, editor.childNodes.length);
+  }
+  range.collapse(true);
   sel.addRange(range);
+}
+
+function handleInputHeadings() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+
+  let block = sel.anchorNode;
+  if (block.nodeType === Node.TEXT_NODE) block = block.parentElement;
+  block = block.closest('.line, DIV, P');
+
+  if (!block || block === editor) return;
+
+  const textNode = getFirstTextNode(block);
+  if (!textNode) return;
+
+  const text = textNode.textContent;
+  const match1 = text.match(/^[\u200B\s]*#\s/);
+  const match2 = text.match(/^[\u200B\s]*##\s/);
+
+  if (match2 && !block.classList.contains('heading-2')) {
+    block.classList.add('heading-2');
+    block.classList.remove('heading-1');
+    removePrefixSafely(textNode, match2[0]);
+  } else if (match1 && !match2 && !block.classList.contains('heading-1')) {
+    block.classList.add('heading-1');
+    block.classList.remove('heading-2');
+    removePrefixSafely(textNode, match1[0]);
+  }
+}
+
+function getFirstTextNode(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node;
+  for (const child of node.childNodes) {
+    if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('cb')) continue;
+    const found = getFirstTextNode(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+function removePrefixSafely(textNode, prefixMatch) {
+  const sel = window.getSelection();
+  const isAnchor = sel.anchorNode === textNode;
+  const oldOffset = sel.anchorOffset;
+
+  textNode.textContent = textNode.textContent.replace(prefixMatch, '') || '\u200B';
+
+  if (isAnchor) {
+    const newOffset = Math.max(0, oldOffset - prefixMatch.length);
+    const range = document.createRange();
+    range.setStart(textNode, Math.min(newOffset, textNode.textContent.length));
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
 }
 
 // ── Content ↔ HTML serialisation ─────────
@@ -891,13 +940,21 @@ function evaluateLineMath(line, vars) {
 }
 
 function contentToHtml(text) {
-  if (!text) return '';
+  if (!text) return '<div class="line"><br></div>';
   const vars = {};
   return text.split('\n').map(line => {
     let out = '';
     const trimmed = line.trim();
+    let divClass = 'line';
+
     if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
       out = `<span class="timer-command">${esc(line)}</span>`;
+    } else if (line.startsWith('# ')) {
+      divClass = 'line heading-1';
+      out = renderInlineSpans(line.slice(2));
+    } else if (line.startsWith('## ')) {
+      divClass = 'line heading-2';
+      out = renderInlineSpans(line.slice(3));
     } else if (line.startsWith('- ')) {
       out = `<span class="md-marker">- </span>${renderInlineSpans(line.slice(2))}`;
     } else {
@@ -909,8 +966,9 @@ function contentToHtml(text) {
       out += `<span class="math-result" contenteditable="false">→ ${mathResult}</span>`;
     }
 
-    return out;
-  }).join('<br>');
+    if (!out) out = '<br>';
+    return `<div class="${divClass}">${out}</div>`;
+  }).join('');
 }
 
 // ── Markdown re-render on input ───────────
@@ -918,13 +976,12 @@ function contentToHtml(text) {
 function rerenderMarkdown() {
   const sel = window.getSelection();
   if (!sel.rangeCount) return;
-  const range = sel.getRangeAt(0);
-  const offset = getTextOffset();
+  const offset = getCursorOffset();
   const content = htmlToContent();
   const newHtml = contentToHtml(content);
   if (editor.innerHTML === newHtml) return;
   editor.innerHTML = newHtml;
-  setTextOffset(editor, offset);
+  setCursorOffset(offset);
 }
 
 function htmlToContent() {
@@ -936,6 +993,7 @@ function htmlToContent() {
         continue;
       }
       if (child.nodeType === Node.TEXT_NODE) {
+        // preserve \uE000 marker
         out += child.textContent.replace(/\u200B/g, '');
       } else if (child.nodeName === 'BR') {
         out += '\n';
@@ -943,15 +1001,25 @@ function htmlToContent() {
         out += child.classList.contains('checked') ? '[x]' : '[ ]';
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
+        let prefix = '';
+        if (child.classList.contains('heading-1')) prefix = '# ';
+        else if (child.classList.contains('heading-2')) prefix = '## ';
+
+        if (prefix) out += prefix;
+
+        walk(child);
+
         if (isBlock && out.length > 0 && !out.endsWith('\n')) {
           out += '\n';
         }
-        walk(child);
       }
     }
   }
 
   walk(editor);
+  if (out.endsWith('\n')) {
+    out = out.slice(0, -1);
+  }
   return out;
 }
 
@@ -1377,6 +1445,7 @@ function bindEvents() {
   editor.addEventListener('click', handleCheckboxClick);
 
   editor.addEventListener('input', () => {
+    handleInputHeadings();
     handleCheckboxTyping();
     rerenderMarkdown();
     debouncedSave();
@@ -1422,75 +1491,110 @@ function bindEvents() {
     }
 
     if (e.key === 'Enter') {
-      const ctx = getCursorContext();
-      if (ctx && ctx.cursorIndex !== -1) {
-        const { content, cursorIndex } = ctx;
-        let lineStart = content.lastIndexOf('\n', cursorIndex - 1);
-        lineStart = lineStart === -1 ? 0 : lineStart + 1;
-        const lineBeforeCursor = content.substring(lineStart, cursorIndex);
+      const sel = window.getSelection();
+      if (!sel.rangeCount) return;
 
-        const timerMatch = lineBeforeCursor.trim().match(/^timer (study|read|stop|pause|resume)$/);
-        if (timerMatch) {
-          e.preventDefault();
-          const cmd = timerMatch[0];
-          const newContent = content.substring(0, lineStart) + content.substring(cursorIndex);
-          editor.innerHTML = contentToHtml(newContent);
-          setTextOffset(editor, lineStart);
-          debouncedSave();
-          handleTimerCommand(cmd);
-          return;
+      let blockContext = sel.focusNode;
+      if (blockContext && blockContext.nodeType === Node.TEXT_NODE) blockContext = blockContext.parentElement;
+      const block = blockContext ? blockContext.closest('.line, DIV, P') : null;
+
+      if (block && (block.classList.contains('heading-1') || block.classList.contains('heading-2'))) {
+        e.preventDefault();
+
+        const range = sel.getRangeAt(0);
+        const afterRange = document.createRange();
+        afterRange.setStart(range.endContainer, range.endOffset);
+        afterRange.setEnd(block, block.childNodes.length);
+        const extracted = afterRange.extractContents();
+
+        const newDiv = document.createElement('div');
+        newDiv.className = 'line';
+        if (extracted.textContent.length === 0 && extracted.childNodes.length === 0) {
+          newDiv.innerHTML = '<br>';
+        } else {
+          newDiv.appendChild(extracted);
         }
 
-        const cbMatch = lineBeforeCursor.match(/^(\s*(?:-\s+)?\[[ x]\]\s*)/);
-        const listMatch = lineBeforeCursor.match(/^(\s*-\s+)/);
+        block.after(newDiv);
 
-        if (cbMatch) {
-          e.preventDefault();
-          const prefix = cbMatch[1];
-          if (lineBeforeCursor.trim() === prefix.trim()) {
-            const sel = window.getSelection();
-            sel.modify('extend', 'backward', 'lineboundary');
-            document.execCommand('delete');
-          } else {
-            document.execCommand('insertLineBreak');
-            const newPrefix = prefix.replace(/\[x\]/, '[ ]');
-            document.execCommand('insertText', false, newPrefix);
-          }
-          return;
-        } else if (listMatch) {
-          e.preventDefault();
-          const prefix = listMatch[1];
-          if (lineBeforeCursor.trim() === prefix.trim()) {
-            const sel = window.getSelection();
-            sel.modify('extend', 'backward', 'lineboundary');
-            document.execCommand('delete');
-          } else {
-            document.execCommand('insertLineBreak');
-            document.execCommand('insertText', false, prefix);
-          }
-          return;
+        const newRange = document.createRange();
+        newRange.setStart(newDiv, 0);
+        newRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(newRange);
+
+        debouncedSave();
+        return;
+      }
+
+      // We still need lineBeforeCursor for timer commands and bullets
+      const content = htmlToContent();
+      const cursorIndex = getCursorOffset();
+      let lineStart = content.lastIndexOf('\n', cursorIndex - 1);
+      lineStart = lineStart === -1 ? 0 : lineStart + 1;
+      const lineBeforeCursor = content.substring(lineStart, cursorIndex);
+
+      const timerMatch = lineBeforeCursor.trim().match(/^timer (study|read|stop|pause|resume)$/);
+      if (timerMatch) {
+        e.preventDefault();
+        const cmd = timerMatch[0];
+        const newContent = content.substring(0, lineStart) + content.substring(cursorIndex);
+        editor.innerHTML = contentToHtml(newContent);
+        setCursorOffset(lineStart);
+        debouncedSave();
+        handleTimerCommand(cmd);
+        return;
+      }
+
+      const cbMatch = lineBeforeCursor.match(/^(\s*(?:-\s+)?\[[ x]\]\s*)/);
+      const listMatch = lineBeforeCursor.match(/^(\s*-\s+)/);
+
+      if (cbMatch) {
+        e.preventDefault();
+        const prefix = cbMatch[1];
+        if (lineBeforeCursor.trim() === prefix.trim()) {
+          const sel = window.getSelection();
+          sel.modify('extend', 'backward', 'lineboundary');
+          document.execCommand('delete');
+        } else {
+          document.execCommand('insertLineBreak');
+          const newPrefix = prefix.replace(/\[x\]/, '[ ]');
+          document.execCommand('insertText', false, newPrefix);
         }
-
-        const isMathLine = (() => {
-          let vars = {};
-          const linesBefore = content.substring(0, lineStart).split('\n');
-          for (const l of linesBefore) evaluateLineMath(l, vars);
-          return evaluateLineMath(lineBeforeCursor, vars) !== null;
-        })();
-
-        const lineAfterCursorEnd = content.indexOf('\n', cursorIndex);
-        const lineAfterCursor = lineAfterCursorEnd === -1
-          ? content.substring(cursorIndex)
-          : content.substring(cursorIndex, lineAfterCursorEnd);
-
-        if (isMathLine && lineAfterCursor.trim() === '') {
-          e.preventDefault();
-          const newContent = content.substring(0, cursorIndex) + '\n\n' + content.substring(cursorIndex);
-          editor.innerHTML = contentToHtml(newContent);
-          setTextOffset(editor, cursorIndex + 2);
-          debouncedSave();
-          return;
+        return;
+      } else if (listMatch) {
+        e.preventDefault();
+        const prefix = listMatch[1];
+        if (lineBeforeCursor.trim() === prefix.trim()) {
+          const sel = window.getSelection();
+          sel.modify('extend', 'backward', 'lineboundary');
+          document.execCommand('delete');
+        } else {
+          document.execCommand('insertLineBreak');
+          document.execCommand('insertText', false, prefix);
         }
+        return;
+      }
+
+      const isMathLine = (() => {
+        let vars = {};
+        const linesBefore = content.substring(0, lineStart).split('\n');
+        for (const l of linesBefore) evaluateLineMath(l, vars);
+        return evaluateLineMath(lineBeforeCursor, vars) !== null;
+      })();
+
+      const lineAfterCursorEnd = content.indexOf('\n', cursorIndex);
+      const lineAfterCursor = lineAfterCursorEnd === -1
+        ? content.substring(cursorIndex)
+        : content.substring(cursorIndex, lineAfterCursorEnd);
+
+      if (isMathLine && lineAfterCursor.trim() === '') {
+        e.preventDefault();
+        const newContent = content.substring(0, cursorIndex) + '\n\n' + content.substring(cursorIndex);
+        editor.innerHTML = contentToHtml(newContent);
+        setCursorOffset(cursorIndex + 2);
+        debouncedSave();
+        return;
       }
 
       e.preventDefault();
