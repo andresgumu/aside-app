@@ -558,11 +558,23 @@ body.editor-tint-amber .editor-incoming {
   opacity: 0.3;
 }
 
+[data-theme="dark"] #editor i,
+[data-theme="dark"] #editor em,
+[data-theme="dark"] .editor-incoming i,
+[data-theme="dark"] .editor-incoming em,
 #editor i,
 #editor em,
 .editor-incoming i,
 .editor-incoming em {
   font-style: italic;
+  color: #D4A843;
+}
+
+[data-theme="light"] #editor i,
+[data-theme="light"] #editor em,
+[data-theme="light"] .editor-incoming i,
+[data-theme="light"] .editor-incoming em {
+  color: #8B6914;
 }
 
 #editor strong,

@@ -814,6 +814,12 @@ function renderInlineSpans(line) {
         i = end + 1; continue;
       }
     }
+    // Literal bold and italic tags from database
+    const tagMatch = line.slice(i).match(/^(<\/?(?:b|strong|i|em)>)/i);
+    if (tagMatch) {
+      html += tagMatch[1];
+      i += tagMatch[1].length; continue;
+    }
     // Bold ** or __
     if ((line[i] === '*' && line[i + 1] === '*') || (line[i] === '_' && line[i + 1] === '_')) {
       const mk = line.slice(i, i + 2);
@@ -1007,7 +1013,12 @@ function htmlToContent() {
 
         if (prefix) out += prefix;
 
+        const isFmt = /^(B|STRONG|I|EM)$/.test(child.nodeName);
+        if (isFmt) out += `<${child.nodeName.toLowerCase()}>`;
+
         walk(child);
+
+        if (isFmt) out += `</${child.nodeName.toLowerCase()}>`;
 
         if (isBlock && out.length > 0 && !out.endsWith('\n')) {
           out += '\n';
@@ -1599,6 +1610,20 @@ function bindEvents() {
 
       e.preventDefault();
       document.execCommand('insertLineBreak');
+      return;
+    }
+
+    if (e.ctrlKey && e.key.toLowerCase() === 'b') {
+      e.preventDefault();
+      document.execCommand('bold');
+      debouncedSave();
+      return;
+    }
+
+    if (e.ctrlKey && e.key.toLowerCase() === 'i') {
+      e.preventDefault();
+      document.execCommand('italic');
+      debouncedSave();
       return;
     }
   });
