@@ -179,7 +179,7 @@ function togglePin() {
 
 function openSettings() {
   settingsOpen = true;
-  const isLarge = ['left-half', 'right-half', 'center'].includes(windowPosition);
+  const isLarge = ['left-half', 'right-half'].includes(windowPosition);
   settingsOverlay.classList.toggle('two-col', isLarge);
   if (isLarge) {
     showSettingsCategory('appearance');
