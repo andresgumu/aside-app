@@ -1748,16 +1748,28 @@ function bindEvents() {
       }
 
       // Math line: add extra blank line
+      const getBlockTextNoMath = (el) => {
+        let t = '';
+        for (const child of el.childNodes) {
+          if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('math-result')) continue;
+          t += child.textContent;
+        }
+        return t;
+      };
+
+      const mathBlockText = getBlockTextNoMath(block);
+      console.log('Enter handler fired, line content:', mathBlockText);
+
       const isMathLine = (() => {
         let vars = {};
         let curr = block.previousElementSibling;
         const prevTexts = [];
         while (curr) {
-          if (curr !== editor) prevTexts.unshift(curr.textContent);
+          if (curr !== editor) prevTexts.unshift(getBlockTextNoMath(curr));
           curr = curr.previousElementSibling;
         }
         for (const l of prevTexts) evaluateLineMath(l, vars);
-        return evaluateLineMath(blockText, vars) !== null;
+        return evaluateLineMath(mathBlockText, vars) !== null;
       })();
 
       if (isMathLine) {
@@ -1775,6 +1787,7 @@ function bindEvents() {
         newRange.collapse(true);
         sel.removeAllRanges();
         sel.addRange(newRange);
+        updateMathInPlace();
         debouncedSave();
         return;
       }
