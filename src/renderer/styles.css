@@ -196,8 +196,50 @@ body.light.is-pinned #app::before {
   color: #D32F2F;
 }
 
+/* Delete button X draw animation */
+@keyframes draw-x-line {
+  0% { stroke-dashoffset: 15; }
+  100% { stroke-dashoffset: 0; }
+}
+
+#delete-btn .x-line-1,
+#delete-btn .x-line-2 {
+  stroke-dasharray: 15;
+  stroke-dashoffset: 0;
+}
+
+#controls #delete-btn:hover .x-line-1 {
+  animation: draw-x-line 200ms ease forwards;
+}
+
+#controls #delete-btn:hover .x-line-2 {
+  animation: draw-x-line 200ms ease 100ms forwards;
+}
+
 #controls #pin-btn:hover {
   color: #D4A843;
+}
+
+/* Tint button dot hover animation */
+#tint-btn .dot-1,
+#tint-btn .dot-2,
+#tint-btn .dot-3 {
+  transition: fill 150ms ease;
+}
+
+#controls #tint-btn:hover .dot-1 {
+  fill: #D32F2F;
+  transition-delay: 50ms;
+}
+
+#controls #tint-btn:hover .dot-2 {
+  fill: #4A90D9;
+  transition-delay: 150ms;
+}
+
+#controls #tint-btn:hover .dot-3 {
+  fill: #4CAF50;
+  transition-delay: 250ms;
 }
 
 #controls-trigger svg,
@@ -205,8 +247,28 @@ body.light.is-pinned #app::before {
   pointer-events: none;
 }
 
+/* Hamburger line spread animation */
+#controls-trigger .menu-line-1,
+#controls-trigger .menu-line-2,
+#controls-trigger .menu-line-3 {
+  transition: transform 200ms ease;
+}
+
+#controls-trigger:hover .menu-line-1 {
+  transform: translateY(-2px);
+}
+
+#controls-trigger:hover .menu-line-3 {
+  transform: translateY(2px);
+}
+
 #pin-btn svg {
   transform: rotate(45deg);
+  transition: transform 200ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+#controls #pin-btn:hover svg {
+  transform: rotate(0deg);
 }
 
 #pin-btn.pinned {

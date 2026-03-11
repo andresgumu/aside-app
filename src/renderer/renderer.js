@@ -4,7 +4,9 @@ const { notes: notesApi, settings: settingsApi } = window.aside;
 
 const ICON_CLOSE = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-  <path d="M2 2l10 10M12 2L2 12"/></svg>`;
+  <line class="x-line-1" x1="2" y1="2" x2="12" y2="12"/>
+  <line class="x-line-2" x1="12" y1="2" x2="2" y2="12"/>
+</svg>`;
 
 const ICON_SUN = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
@@ -28,14 +30,17 @@ const ICON_GEAR = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
 
 const ICON_MENU = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-  <path d="M2 4h12M2 8h12M2 12h12"/></svg>`;
+  <line class="menu-line-1" x1="2" y1="4" x2="14" y2="4"/>
+  <line class="menu-line-2" x1="2" y1="8" x2="14" y2="8"/>
+  <line class="menu-line-3" x1="2" y1="12" x2="14" y2="12"/>
+</svg>`;
 
 const ICON_PALETTE = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
   <path d="M8 15.5c-4.14 0-7.5-3.36-7.5-7.5S3.86.5 8 .5s7.5 3.36 7.5 7.5c0 1.93-1.57 3.5-3.5 3.5h-1c-.55 0-1 .45-1 1 0 .28.11.53.29.71.18.18.29.43.29.71 0 .83-.67 1.5-1.5 1.5z"/>
-  <circle cx="4.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
-  <circle cx="7.5" cy="4" r="1" fill="currentColor" stroke="none"/>
-  <circle cx="11.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+  <circle class="dot-1" cx="4.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
+  <circle class="dot-2" cx="7.5" cy="4" r="1" fill="currentColor" stroke="none"/>
+  <circle class="dot-3" cx="11.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
 </svg>`;
 
 // ── State ────────────────────────────────
