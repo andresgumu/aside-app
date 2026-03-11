@@ -98,7 +98,15 @@ body {
 }
 
 body.is-pinned #app::before {
+  background: #D4A843;
+  box-shadow: 0 1px 12px 2px #D4A843;
   opacity: 0.4;
+}
+
+[data-theme="light"] body.is-pinned #app::before,
+body.light.is-pinned #app::before {
+  background: #B8941E;
+  box-shadow: 0 1px 12px 2px #B8941E;
 }
 
 
@@ -188,6 +196,10 @@ body.is-pinned #app::before {
   color: #D32F2F;
 }
 
+#controls #pin-btn:hover {
+  color: #D4A843;
+}
+
 #controls-trigger svg,
 #controls button svg {
   pointer-events: none;
@@ -211,8 +223,8 @@ body.is-pinned #app::before {
   position: absolute;
   right: calc(100% - 15px);
   /* Position completely to the left of the wrapper padded bounds */
-  bottom: 15px;
-  /* Align with the bottom of the wrapper */
+  bottom: 50px;
+  /* Align with tint-btn position in the controls stack */
   display: flex;
   flex-direction: row;
   align-items: center;

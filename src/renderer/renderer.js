@@ -76,7 +76,6 @@ const editor = document.getElementById('editor');
 const deleteBtn = document.getElementById('delete-btn');
 const themeSwitch = document.getElementById('theme-switch');
 const pinBtn = document.getElementById('pin-btn');
-const settingsBtn = document.getElementById('settings-btn');
 const indicator = document.getElementById('indicator');
 const timerUi = document.getElementById('timer-ui');
 const controlsTrigger = document.getElementById('controls-trigger');
@@ -124,7 +123,6 @@ async function init() {
 
   deleteBtn.innerHTML = ICON_CLOSE;
   pinBtn.innerHTML = ICON_PIN;
-  settingsBtn.innerHTML = ICON_GEAR;
   controlsTrigger.innerHTML = ICON_MENU;
   if (tintBtn) tintBtn.innerHTML = ICON_PALETTE;
 
@@ -466,20 +464,6 @@ function applyTint(tint) {
     Array.from(tintPicker.querySelectorAll('.tint-circle')).forEach(circle => {
       circle.classList.toggle('active', circle.dataset.tint === (tint || 'none'));
     });
-  }
-
-  if (tintBtn) {
-    if (tint && tint !== 'none') {
-      const isDark = theme === 'dark';
-      // Compute the exact matching mapped tint values
-      const colorMap = {
-        dark: { red: '#5a1010', blue: '#13135a', green: '#124d12', purple: '#4a104a', amber: '#614a12' },
-        light: { red: '#d3abab', blue: '#c8c2cf', green: '#b8ccaa', purple: '#c2acb7', amber: '#e2cca6' }
-      };
-      tintBtn.style.color = colorMap[isDark ? 'dark' : 'light'][tint];
-    } else {
-      tintBtn.style.color = ''; // Returns to empty default --text-dim matching other items
-    }
   }
 }
 
@@ -1506,9 +1490,6 @@ function bindEvents() {
   deleteBtn.addEventListener('click', deleteCurrentNote);
   themeSwitch.addEventListener('click', toggleTheme);
   pinBtn.addEventListener('click', togglePin);
-  settingsBtn.addEventListener('click', () => {
-    settingsOpen ? closeSettings() : openSettings();
-  });
   settingsOverlay.addEventListener('click', (e) => {
     if (e.target === settingsOverlay) closeSettings();
   });
@@ -1927,8 +1908,6 @@ function bindEvents() {
       currentNote.tint = finalTint;
       applyTint(finalTint);
       notesApi.updateTint(currentNote.id, finalTint);
-
-      tintPicker.classList.remove('open');
     });
   }
 
