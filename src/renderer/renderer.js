@@ -413,6 +413,15 @@ async function applyPosition(pos) {
   windowPosition = pos;
   await settingsApi.set('window_position', pos);
   window.aside.window.reposition(true);
+  
+  if (settingsOpen) {
+    const isLarge = ['left-half', 'right-half'].includes(windowPosition);
+    const wasLarge = settingsOverlay.classList.contains('two-col');
+    settingsOverlay.classList.toggle('two-col', isLarge);
+    if (isLarge && !wasLarge) {
+      showSettingsCategory('appearance');
+    }
+  }
 }
 
 function applyFontSizeFromSlider(val) {
