@@ -1616,6 +1616,7 @@ function bindEvents() {
         r.collapse(true);
         sel.removeAllRanges();
         sel.addRange(r);
+        ensureCursorVisible();
         debouncedSave();
         return;
       }
@@ -1633,6 +1634,7 @@ function bindEvents() {
         r.collapse(true);
         sel.removeAllRanges();
         sel.addRange(r);
+        ensureCursorVisible();
         debouncedSave();
         handleTimerCommand(cmd);
         return;
@@ -1662,6 +1664,7 @@ function bindEvents() {
         sel.removeAllRanges();
         sel.addRange(newRange);
 
+        ensureCursorVisible();
         debouncedSave();
         return;
       }
@@ -1703,6 +1706,7 @@ function bindEvents() {
           sel.removeAllRanges();
           sel.addRange(newRange);
         }
+        ensureCursorVisible();
         debouncedSave();
         return;
       }
@@ -1743,6 +1747,7 @@ function bindEvents() {
           sel.removeAllRanges();
           sel.addRange(newRange);
         }
+        ensureCursorVisible();
         debouncedSave();
         return;
       }
@@ -1788,6 +1793,7 @@ function bindEvents() {
         sel.removeAllRanges();
         sel.addRange(newRange);
         updateMathInPlace();
+        ensureCursorVisible();
         debouncedSave();
         return;
       }
@@ -1820,6 +1826,7 @@ function bindEvents() {
       sel.removeAllRanges();
       sel.addRange(newRange);
 
+      ensureCursorVisible();
       debouncedSave();
       return;
     }
