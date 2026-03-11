@@ -179,8 +179,11 @@ function togglePin() {
 
 function openSettings() {
   settingsOpen = true;
-  settingsOverlay.classList.add('two-col');
-  showSettingsCategory('appearance');
+  const isLargePosition = ['center', 'left-half', 'right-half'].includes(windowPosition);
+  settingsOverlay.classList.toggle('two-col', isLargePosition);
+  if (isLargePosition) {
+    showSettingsCategory('appearance');
+  }
   hotkeyBtn.textContent = hotkey;
   hotkeyBtn.classList.remove('recording');
   recordingPreset = null;
@@ -410,6 +413,15 @@ async function applyPosition(pos) {
   windowPosition = pos;
   await settingsApi.set('window_position', pos);
   window.aside.window.reposition(true);
+  
+  // Live re-evaluate layout if settings is currently open
+  if (settingsOpen) {
+    const isLargePosition = ['center', 'left-half', 'right-half'].includes(windowPosition);
+    settingsOverlay.classList.toggle('two-col', isLargePosition);
+    if (isLargePosition) {
+      showSettingsCategory('appearance');
+    }
+  }
 }
 
 function applyFontSizeFromSlider(val) {
@@ -1982,6 +1994,19 @@ function bindEvents() {
     if (window.aside.window.onTogglePin) {
       window.aside.window.onTogglePin(() => {
         togglePin();
+      });
+    }
+    if (window.aside.window.onPositionChanged) {
+      window.aside.window.onPositionChanged((_event, pos) => {
+        windowPosition = pos;
+        if (settingsOpen) {
+          const isLargePosition = ['center', 'left-half', 'right-half'].includes(windowPosition);
+          settingsOverlay.classList.toggle('two-col', isLargePosition);
+          if (isLargePosition) {
+            showSettingsCategory('appearance');
+          }
+          renderPresetsList();
+        }
       });
     }
   }

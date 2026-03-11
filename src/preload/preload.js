@@ -28,5 +28,6 @@ contextBridge.exposeInMainWorld('aside', {
     onOpenSettings: (callback) => ipcRenderer.on('open-settings', callback),
     onToggleSettings: (callback) => ipcRenderer.on('toggle-settings', callback),
     onTogglePin: (callback) => ipcRenderer.on('toggle-pin', callback),
+    onPositionChanged: (callback) => ipcRenderer.on('position-changed', callback),
   },
 });

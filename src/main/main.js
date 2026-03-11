@@ -186,6 +186,7 @@ function applyPreset(preset) {
       mainWindow.setBounds(bounds, { animate: true });
       mainWindow.focus();
     }
+    mainWindow.webContents.send('position-changed', preset);
   } else {
     toggleWindow();
   }
