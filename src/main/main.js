@@ -121,6 +121,16 @@ function registerGlobalHotkeys() {
     console.error('Failed to register global toggle hotkey:', globalToggle);
   }
 
+  try {
+    globalShortcut.register('CommandOrControl+Shift+I', () => {
+      if (mainWindow) {
+        mainWindow.webContents.toggleDevTools();
+      }
+    });
+  } catch (err) {
+    console.error('Failed to register DevTools hotkey: CommandOrControl+Shift+I');
+  }
+
   for (const [preset, hotkey] of Object.entries(presetHotkeys)) {
     if (!hotkey) continue;
     try {

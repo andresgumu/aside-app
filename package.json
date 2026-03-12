@@ -4,7 +4,9 @@
   "description": "Lightweight, dynamic note dumping app for Windows 11",
   "main": "src/main/main.js",
   "scripts": {
-    "start": "electron .",
+    "start": "node esbuild.config.js && electron .",
+    "build:renderer": "node esbuild.config.js",
+    "watch": "node esbuild.config.js --watch",
     "dev": "electron . --dev",
     "rebuild": "electron-rebuild"
   },
@@ -15,5 +17,8 @@
     "better-sqlite3": "^11.8.1",
     "electron": "^34.2.0",
     "uuid": "^11.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.27.4"
   }
 }
