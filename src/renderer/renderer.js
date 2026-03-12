@@ -777,7 +777,7 @@ function setCursorOffset(target) {
   sel.addRange(range);
 }
 
-function handleInputHeadings() {
+function handleLineFormatting() {
   const sel = window.getSelection();
   if (!sel.rangeCount) return;
 
@@ -791,24 +791,43 @@ function handleInputHeadings() {
   if (!textNode) return;
 
   const text = textNode.textContent;
-  const match1 = text.match(/^[\u200B\s]*#\s/);
-  const match2 = text.match(/^[\u200B\s]*##\s/);
+  
+  // Exclusivity: Only one formatting type per line
+  const isHeading1 = text.match(/^[\u200B\s]*#\s/);
+  const isHeading2 = text.match(/^[\u200B\s]*##\s/);
+  const isBullet = text.match(/^[\u200B]*(\s*)-\s+/);
 
-  if (match2 && !block.classList.contains('heading-2')) {
-    block.classList.add('heading-2');
-    block.classList.remove('heading-1');
-    removePrefixSafely(textNode, match2[0]);
-  } else if (match1 && !match2 && !block.classList.contains('heading-1')) {
-    block.classList.add('heading-1');
-    block.classList.remove('heading-2');
-    removePrefixSafely(textNode, match1[0]);
+  if (isHeading2) {
+    if (!block.classList.contains('heading-2')) {
+      block.className = 'line heading-2';
+      removePrefixSafely(textNode, isHeading2[0]);
+    }
+  } else if (isHeading1) {
+    if (!block.classList.contains('heading-1')) {
+      block.className = 'line heading-1';
+      removePrefixSafely(textNode, isHeading1[0]);
+    }
+  } else if (isBullet) {
+    if (!block.classList.contains('bullet')) {
+      const spaces = isBullet[1].length;
+      let level = 1;
+      if (spaces >= 4) level = 3;
+      else if (spaces >= 2) level = 2;
+      
+      block.className = `line bullet bullet-${level}`;
+      removePrefixSafely(textNode, isBullet[0]);
+    }
   }
+  
+  console.log('editor contenteditable:', editor.contentEditable, 'focused:', document.activeElement === editor);
 }
 
 function getFirstTextNode(node) {
   if (node.nodeType === Node.TEXT_NODE) return node;
   for (const child of node.childNodes) {
     if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('cb')) continue;
+    // skip math
+    if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
     const found = getFirstTextNode(child);
     if (found) return found;
   }
@@ -997,6 +1016,8 @@ function contentToHtml(text) {
     const trimmed = line.trim();
     let divClass = 'line';
 
+    const bulletMatch = line.match(/^(\s*)-\s+/);
+
     if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
       out = `<span class="timer-command">${esc(line)}</span>`;
     } else if (line.startsWith('# ')) {
@@ -1005,8 +1026,15 @@ function contentToHtml(text) {
     } else if (line.startsWith('## ')) {
       divClass = 'line heading-2';
       out = renderInlineSpans(line.slice(3));
-    } else if (line.startsWith('- ')) {
-      out = `<span class="md-marker">- </span>${renderInlineSpans(line.slice(2))}`;
+    } else if (bulletMatch) {
+      const spaces = bulletMatch[1].length;
+      let level = 1;
+      if (spaces >= 4) level = 3;
+      else if (spaces >= 2) level = 2;
+      
+      divClass = `line bullet bullet-${level}`;
+      const prefix = bulletMatch[0];
+      out = renderInlineSpans(line.slice(prefix.length));
     } else {
       out = renderInlineSpans(line);
     }
@@ -1088,6 +1116,9 @@ function htmlToContent() {
         let prefix = '';
         if (child.classList.contains('heading-1')) prefix = '# ';
         else if (child.classList.contains('heading-2')) prefix = '## ';
+        else if (child.classList.contains('bullet-1')) prefix = '- ';
+        else if (child.classList.contains('bullet-2')) prefix = '  - ';
+        else if (child.classList.contains('bullet-3')) prefix = '    - ';
 
         if (prefix) out += prefix;
 
@@ -1552,7 +1583,7 @@ function bindEvents() {
   editor.addEventListener('click', handleCheckboxClick);
 
   editor.addEventListener('input', () => {
-    handleInputHeadings();
+    handleLineFormatting();
     handleCheckboxTyping();
     updateMathInPlace();
     debouncedSave();
@@ -1562,6 +1593,41 @@ function bindEvents() {
 
 
   editor.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      const sel = window.getSelection();
+      if (!sel.rangeCount || !sel.isCollapsed) return;
+
+      let blockContext = sel.focusNode;
+      if (blockContext && blockContext.nodeType === Node.TEXT_NODE) blockContext = blockContext.parentElement;
+      const block = blockContext ? blockContext.closest('.line, DIV, P') : null;
+      if (!block || block === editor) return;
+
+      if (block.classList.contains('bullet')) {
+        e.preventDefault();
+
+        let level = 1;
+        if (block.classList.contains('bullet-2')) level = 2;
+        if (block.classList.contains('bullet-3')) level = 3;
+
+        if (e.shiftKey) {
+          if (level > 1) {
+            level--;
+            block.className = `line bullet bullet-${level}`;
+            debouncedSave();
+          }
+        } else {
+          if (level < 3) {
+            level++;
+            block.className = `line bullet bullet-${level}`;
+            debouncedSave();
+          }
+        }
+        return;
+      }
+      
+      // Allow default tab behavior otherwise
+    }
+
     if (e.key === 'Backspace') {
       const sel = window.getSelection();
       if (!sel.isCollapsed) return;
@@ -1569,6 +1635,23 @@ function bindEvents() {
       const range = sel.getRangeAt(0);
       let container = range.startContainer;
       let offset = range.startOffset;
+
+      let blockContext = container;
+      if (blockContext.nodeType === Node.TEXT_NODE) blockContext = blockContext.parentElement;
+      const block = blockContext ? blockContext.closest('.line, DIV, P') : null;
+      
+      if (block && block !== editor && (block.classList.contains('heading-1') || block.classList.contains('heading-2') || block.classList.contains('bullet'))) {
+        const preCaretRange = range.cloneRange();
+        preCaretRange.selectNodeContents(block);
+        preCaretRange.setEnd(container, offset);
+        if (preCaretRange.toString().length === 0) {
+          e.preventDefault();
+          block.className = 'line';
+          if (!block.textContent) block.innerHTML = '<br>';
+          debouncedSave();
+          return;
+        }
+      }
 
       if (container.nodeType === Node.TEXT_NODE) {
         const textBefore = container.textContent.substring(0, offset);
@@ -1712,19 +1795,18 @@ function bindEvents() {
       }
 
       // Bullet auto-continue
-      const listMatch = blockText.match(/^(\s*-\s+)/);
-      if (listMatch) {
-        const prefix = listMatch[1];
-        if (blockText.trim() === prefix.trim()) {
+      if (block.classList.contains('bullet')) {
+        if (block.textContent.replace(/[\u200B]/g, '').trim() === '') {
           // Empty bullet line — clear it
           block.innerHTML = '<br>';
+          block.className = 'line';
           const r = document.createRange();
           r.setStart(block, 0);
           r.collapse(true);
           sel.removeAllRanges();
           sel.addRange(r);
         } else {
-          // Split at cursor, new line gets bullet prefix
+          // Split at cursor, new line gets same bullet class
           const range = sel.getRangeAt(0);
           const afterRange = document.createRange();
           afterRange.setStart(range.endContainer, range.endOffset);
@@ -1732,17 +1814,17 @@ function bindEvents() {
           const extracted = afterRange.extractContents();
 
           const newDiv = document.createElement('div');
-          newDiv.className = 'line';
-          const prefixText = document.createTextNode(prefix);
-          newDiv.appendChild(prefixText);
-          if (extracted.textContent.length > 0) {
+          newDiv.className = block.className;
+          if (extracted.textContent.length === 0) {
+            newDiv.innerHTML = '<br>';
+          } else {
             newDiv.appendChild(extracted);
           }
 
           block.after(newDiv);
 
           const newRange = document.createRange();
-          newRange.setStart(prefixText, prefixText.length);
+          newRange.setStart(newDiv, 0);
           newRange.collapse(true);
           sel.removeAllRanges();
           sel.addRange(newRange);
