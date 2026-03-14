@@ -31,3 +31,6 @@ npm-debug.log*
 # Esbuild renderer output
 src/renderer/bundle.js
 src/renderer/bundle.js.map
+
+# KaTeX vendor assets (copied at build time)
+assets/katex/

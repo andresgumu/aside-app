@@ -1,3 +1,5 @@
+import katex from 'katex';
+
 const { notes: notesApi, settings: settingsApi } = window.aside;
 
 // ── SVG icons ────────────────────────────
@@ -68,6 +70,9 @@ let timerInterval = null;
 let timerState = null;
 let swipeAccumulator = 0;
 let lastSwipeTime = 0;
+let latexJustUnrendered = false;
+let currentEditingLatexBlock = null;
+let renderLatexTimer = null;
 
 // ── DOM refs ─────────────────────────────
 
@@ -877,6 +882,22 @@ function renderInlineSpans(line) {
         i = end + 1; continue;
       }
     }
+    // Inline LaTeX $...$ (not $$)
+    if (line[i] === '$' && line[i + 1] !== '$') {
+      const end = line.indexOf('$', i + 1);
+      if (end !== -1 && end > i + 1) {
+        const tex = line.slice(i + 1, end);
+        const raw = line.slice(i, end + 1);
+        try {
+          const rendered = katex.renderToString(tex, { throwOnError: true, displayMode: false });
+          html += `<span class="katex-rendered" data-latex="${esc(raw)}" contenteditable="false">${rendered}</span>`;
+        } catch (e) {
+          // Parse error: show raw with error markers
+          html += `<span class="latex-error"><span class="md-marker">$</span>${esc(tex)}<span class="md-marker">$</span></span>`;
+        }
+        i = end + 1; continue;
+      }
+    }
     // Literal bold and italic tags from database
     const tagMatch = line.slice(i).match(/^(<\/?(?:b|strong|i|em)>)/i);
     if (tagMatch) {
@@ -982,6 +1003,7 @@ function evaluateLineMath(line, vars) {
   if (trimmed.includes('`')) return null;
   if (/\*[^*]+\*/.test(line) || /_[^_]+_/.test(line)) return null;
   if (trimmed.startsWith('timer ')) return null;
+  if (/\$.+?\$/.test(trimmed)) return null; // LaTeX owns lines with $ delimiters
 
   let expr = trimmed;
   let varName = null;
@@ -1018,7 +1040,21 @@ function contentToHtml(text) {
 
     const bulletMatch = line.match(/^(\s*)-\s+/);
 
-    if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
+    // Block LaTeX: entire line is $$...$$
+    const blockLatexMatch = trimmed.match(/^\$\$(.+)\$\$$/);
+
+    if (blockLatexMatch) {
+      const tex = blockLatexMatch[1];
+      try {
+        const rendered = katex.renderToString(tex, { throwOnError: true, displayMode: true });
+        return `<div class="katex-rendered katex-block" data-latex="${esc(trimmed)}" contenteditable="false">${rendered}</div>`;
+      } catch (e) {
+        // Parse error: show raw with error markers
+        out = `<span class="latex-error"><span class="md-marker">$$</span>${esc(tex)}<span class="md-marker">$$</span></span>`;
+        if (!out) out = '<br>';
+        return `<div class="${divClass}">${out}</div>`;
+      }
+    } else if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
       out = `<span class="timer-command">${esc(line)}</span>`;
     } else if (line.startsWith('# ')) {
       divClass = 'line heading-1';
@@ -1057,11 +1093,20 @@ function updateMathInPlace() {
   for (const block of blocks) {
     if (block === editor) continue;
 
-    // Gather text content excluding existing math spans
+    // Gather text content excluding existing math spans and katex
     let lineText = '';
     for (const child of block.childNodes) {
       if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('math-result')) continue;
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('katex-rendered')) continue;
       lineText += child.textContent;
+    }
+
+    // Skip lines with LaTeX delimiters
+    if (/\$.+?\$/.test(lineText)) {
+      // Remove existing math result if present
+      const existingMath = block.querySelector('.math-result');
+      if (existingMath) block.removeChild(existingMath);
+      continue;
     }
 
     // Find existing math-result span in this block
@@ -1096,12 +1141,255 @@ function updateMathInPlace() {
   }
 }
 
+// ── LaTeX live rendering ─────────────────
+
+function renderLatexInPlace() {
+  if (latexJustUnrendered) {
+    latexJustUnrendered = false;
+    return;
+  }
+
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+
+  let cursorBlock = sel.focusNode;
+  if (cursorBlock && cursorBlock.nodeType === Node.TEXT_NODE) cursorBlock = cursorBlock.parentElement;
+  if (cursorBlock) cursorBlock = cursorBlock.closest('.line, DIV, P');
+
+  const blocks = Array.from(editor.children);
+  for (const block of blocks) {
+    if (block === editor) continue;
+    const isCursorBlock = (block === cursorBlock);
+
+    // --- Handle already-rendered .katex-rendered elements ---
+    if (isCursorBlock) {
+      const renderedEls = block.querySelectorAll('.katex-rendered');
+      for (const el of renderedEls) {
+        if (isSelectionInsideOrAdjacent(sel, el)) {
+          unrenderLatexElement(el);
+        }
+      }
+      currentEditingLatexBlock = block;
+      continue; // Don't render LaTeX in the block we're currently editing
+    }
+
+    // --- Render raw LaTeX text in blocks the cursor is NOT in ---
+    renderRawLatexInBlock(block);
+  }
+}
+
+function isSelectionInsideOrAdjacent(sel, el) {
+  if (!sel.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  try {
+    return el.contains(range.startContainer) || el.contains(range.endContainer);
+  } catch (e) {
+    return false;
+  }
+}
+
+function renderRawLatexInBlock(block) {
+  // Collect text nodes (excluding math-result, katex-rendered)
+  const textParts = [];
+  function collectText(node) {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList) {
+        if (child.classList.contains('math-result') || child.classList.contains('katex-rendered')) continue;
+      }
+      if (child.nodeType === Node.TEXT_NODE) {
+        textParts.push(child);
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        collectText(child);
+      }
+    }
+  }
+  collectText(block);
+
+  // Build full text from text nodes to find LaTeX patterns
+  let fullText = '';
+  const nodeMap = [];
+  for (const tn of textParts) {
+    const start = fullText.length;
+    fullText += tn.textContent;
+    nodeMap.push({ node: tn, startIdx: start, endIdx: fullText.length });
+  }
+
+  if (!fullText.includes('$')) return;
+
+  // Match block $$...$$ first (only if entire text is $$...$$) 
+  const blockMatch = fullText.trim().match(/^\$\$(.+)\$\$$/);
+  if (blockMatch && fullText.trim() === fullText.replace(/[\u200B]/g, '').trim()) {
+    const tex = blockMatch[1];
+    try {
+      const rendered = katex.renderToString(tex, { throwOnError: true, displayMode: true });
+      const el = document.createElement('div');
+      el.className = 'katex-rendered katex-block';
+      el.setAttribute('data-latex', fullText.trim());
+      el.contentEditable = 'false';
+      el.innerHTML = rendered;
+      // Replace entire block content
+      block.innerHTML = '';
+      block.appendChild(el);
+      return;
+    } catch (e) {
+      // Parse error — leave raw
+      return;
+    }
+  }
+
+  // Match inline $...$ (not $$)
+  const inlineRegex = /(?<!\$)\$(?!\$)(.+?)(?<!\$)\$(?!\$)/g;
+  let match;
+  const replacements = [];
+  while ((match = inlineRegex.exec(fullText)) !== null) {
+    replacements.push({ start: match.index, end: match.index + match[0].length, tex: match[1], raw: match[0] });
+  }
+
+  if (replacements.length === 0) return;
+
+  // Sort descending by start to replace without shifting offsets
+  replacements.sort((a, b) => b.start - a.start);
+
+  for (const rep of replacements) {
+    try {
+      const rendered = katex.renderToString(rep.tex, { throwOnError: true, displayMode: false });
+      const el = document.createElement('span');
+      el.className = 'katex-rendered';
+      el.setAttribute('data-latex', rep.raw);
+      el.contentEditable = 'false';
+      el.innerHTML = rendered;
+      replaceTextRange(block, nodeMap, rep.start, rep.end, el);
+    } catch (e) {
+      // Parse error — leave as raw text
+    }
+  }
+}
+
+function replaceTextRange(block, nodeMap, start, end, newEl) {
+  let startNode = null, startOffset = 0;
+  let endNode = null, endOffset = 0;
+
+  for (const entry of nodeMap) {
+    if (!startNode && entry.endIdx > start) {
+      startNode = entry.node;
+      startOffset = start - entry.startIdx;
+    }
+    if (entry.endIdx >= end) {
+      endNode = entry.node;
+      endOffset = end - entry.startIdx;
+      break;
+    }
+  }
+
+  if (!startNode || !endNode) return;
+
+  if (startNode === endNode) {
+    const before = startNode.textContent.substring(0, startOffset);
+    const after = startNode.textContent.substring(endOffset);
+    const parent = startNode.parentNode;
+
+    if (after) parent.insertBefore(document.createTextNode(after), startNode.nextSibling);
+    parent.insertBefore(newEl, startNode.nextSibling);
+    if (before) {
+      startNode.textContent = before;
+    } else {
+      parent.removeChild(startNode);
+    }
+  } else {
+    const parent = startNode.parentNode;
+    const before = startNode.textContent.substring(0, startOffset);
+    const after = endNode.textContent.substring(endOffset);
+
+    let current = startNode.nextSibling;
+    while (current && current !== endNode) {
+      const next = current.nextSibling;
+      parent.removeChild(current);
+      current = next;
+    }
+
+    if (after) parent.insertBefore(document.createTextNode(after), endNode.nextSibling);
+    parent.insertBefore(newEl, endNode.nextSibling || null);
+    parent.removeChild(endNode);
+
+    if (before) {
+      startNode.textContent = before;
+    } else {
+      parent.removeChild(startNode);
+    }
+  }
+}
+
+function unrenderLatexElement(el) {
+  const rawLatex = el.getAttribute('data-latex') || '';
+  const parent = el.parentNode;
+
+  let openDelim, closeDelim, innerTex;
+  if (rawLatex.startsWith('$$') && rawLatex.endsWith('$$')) {
+    openDelim = '$$';
+    closeDelim = '$$';
+    innerTex = rawLatex.slice(2, -2);
+  } else if (rawLatex.startsWith('$') && rawLatex.endsWith('$')) {
+    openDelim = '$';
+    closeDelim = '$';
+    innerTex = rawLatex.slice(1, -1);
+  } else {
+    const textNode = document.createTextNode(rawLatex);
+    parent.replaceChild(textNode, el);
+    return;
+  }
+
+  const openSpan = document.createElement('span');
+  openSpan.className = 'md-marker';
+  openSpan.textContent = openDelim;
+
+  const texNode = document.createTextNode(innerTex);
+
+  const closeSpan = document.createElement('span');
+  closeSpan.className = 'md-marker';
+  closeSpan.textContent = closeDelim;
+
+  parent.insertBefore(openSpan, el);
+  parent.insertBefore(texNode, el);
+  parent.insertBefore(closeSpan, el);
+  parent.removeChild(el);
+
+  // Place cursor inside the inner text
+  const sel = window.getSelection();
+  const range = document.createRange();
+  range.setStart(texNode, innerTex.length);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function handleLatexClick(e) {
+  const rendered = e.target.closest('.katex-rendered');
+  if (!rendered || !editor.contains(rendered)) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  latexJustUnrendered = true;
+  unrenderLatexElement(rendered);
+  debouncedSave();
+}
+
 function htmlToContent() {
   let out = '';
 
   function walk(node) {
     for (const child of node.childNodes) {
       if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) {
+        continue;
+      }
+      // KaTeX rendered element: extract raw LaTeX from data-latex
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('katex-rendered')) {
+        const rawLatex = child.getAttribute('data-latex') || '';
+        out += rawLatex;
+        // If it's a block element, add newline
+        if (child.classList.contains('katex-block') && out.length > 0 && !out.endsWith('\n')) {
+          out += '\n';
+        }
         continue;
       }
       if (child.nodeType === Node.TEXT_NODE) {
@@ -1586,8 +1874,16 @@ function bindEvents() {
     handleLineFormatting();
     handleCheckboxTyping();
     updateMathInPlace();
+    renderLatexInPlace();
     debouncedSave();
     ensureCursorVisible();
+  });
+
+  editor.addEventListener('click', handleLatexClick);
+
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(renderLatexTimer);
+    renderLatexTimer = setTimeout(renderLatexInPlace, 50);
   });
 
 

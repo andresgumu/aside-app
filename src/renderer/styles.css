@@ -790,10 +790,16 @@ body.editor-tint-amber .editor-incoming {
 
 code.md-code {
   font-family: 'Courier New', Courier, monospace;
-  background: rgba(128, 128, 128, 0.15);
-  border-radius: 3px;
-  padding: 0 3px;
+  background: rgba(128, 128, 128, 0.12);
+  border-radius: 4px;
+  padding: 1px 5px;
   font-size: 0.85em;
+  color: #a84c4c;
+}
+
+[data-theme="light"] code.md-code {
+  background: rgba(128, 128, 128, 0.1);
+  color: #943b3b;
 }
 
 /* ── Math Evaluator ────────────────────── */
@@ -804,6 +810,30 @@ code.md-code {
   font-style: italic;
   pointer-events: none;
   user-select: none;
+}
+
+/* ── KaTeX Rendered ───────────────────── */
+
+.katex-rendered {
+  display: inline;
+  cursor: pointer;
+}
+
+.katex-rendered.katex-block {
+  display: block;
+  text-align: center;
+  padding: 8px 0;
+  margin: 4px 0;
+}
+
+#editor .katex-rendered .katex {
+  font-size: 1.1em;
+}
+
+.latex-error .md-marker {
+  color: #e74c3c;
+  opacity: 1;
+  text-decoration: underline wavy;
 }
 
 /* ── Checkbox spans ────────────────────── */
