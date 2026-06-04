@@ -1,27 +1,7 @@
 const esbuild = require('esbuild');
 const { spawn } = require('child_process');
-const fs = require('fs');
-const path = require('path');
 
 const watch = process.argv.includes('--watch');
-
-// ── Prebuild: copy KaTeX assets if missing ──
-const katexDest = path.join(__dirname, 'assets', 'katex');
-const katexCssTarget = path.join(katexDest, 'katex.min.css');
-if (!fs.existsSync(katexCssTarget)) {
-  console.log('Copying KaTeX assets to assets/katex/...');
-  fs.mkdirSync(katexDest, { recursive: true });
-  fs.cpSync(
-    path.join(__dirname, 'node_modules', 'katex', 'dist', 'katex.min.css'),
-    katexCssTarget
-  );
-  fs.cpSync(
-    path.join(__dirname, 'node_modules', 'katex', 'dist', 'fonts'),
-    path.join(katexDest, 'fonts'),
-    { recursive: true }
-  );
-  console.log('KaTeX assets copied.');
-}
 
 // ── Esbuild options ──
 const options = {

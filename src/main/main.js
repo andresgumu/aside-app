@@ -1,12 +1,27 @@
-const { app, BrowserWindow, globalShortcut, screen, ipcMain } = require('electron');
+const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog } = require('electron');
 const path = require('path');
 const database = require('./database');
 const ipc = require('./ipc');
 const notes = require('./notes');
 const settings = require('./settings');
 
+// Single-instance lock: a second launch should surface the existing window
+// rather than spin up a second process (and a second DB connection).
+const gotInstanceLock = app.requestSingleInstanceLock();
+if (!gotInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    showWindow();
+  });
+}
+
 let mainWindow = null;
 let pinned = false;
+// Tracks logical visibility. We never hide()/show() after first launch (see
+// showWindow/hideWindow), so BrowserWindow.isVisible() stays true even when the
+// window is parked off-screen — this flag is the source of truth instead.
+let windowVisible = false;
 
 const POSITION_MAP = {
   'bottom-right': (sw, sh, bp) => {
@@ -43,16 +58,42 @@ const POSITION_MAP = {
     const ww = Math.floor(sw * 0.50);
     const wh = sh - 25 - bp;
     return { width: ww, height: wh, x: sw - ww - 25, y: 25 };
+  },
+  'left-third': (sw, sh, bp) => {
+    const ww = Math.floor(sw / 3);
+    const wh = sh - 25 - bp;
+    return { width: ww, height: wh, x: 25, y: 25 };
+  },
+  'right-third': (sw, sh, bp) => {
+    const ww = Math.floor(sw / 3);
+    const wh = sh - 25 - bp;
+    return { width: ww, height: wh, x: sw - ww - 25, y: 25 };
   }
 };
 
 function computeWindowBounds() {
-  const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
+  let wa;
+  try {
+    wa = screen.getPrimaryDisplay().workArea;
+  } catch {
+    // No display available (e.g. headless or display mid-disconnect) — fall back.
+    wa = { x: 0, y: 0, width: 1280, height: 800 };
+  }
   const taskbarPad = settings.getSetting('taskbar_padding');
   const bottomPad = (taskbarPad === false) ? 25 : 60;
   const posKey = settings.getSetting('window_position') || 'bottom-right';
   const calcPos = POSITION_MAP[posKey] || POSITION_MAP['bottom-right'];
-  return calcPos(sw, sh, bottomPad);
+  const b = calcPos(wa.width, wa.height, bottomPad);
+  // POSITION_MAP computes relative to a (0,0) origin; offset into the actual work
+  // area so a side/top taskbar or non-primary origin doesn't push us off-screen.
+  b.x += wa.x;
+  b.y += wa.y;
+  // Clamp so the window stays fully on-screen.
+  b.width = Math.min(b.width, wa.width);
+  b.height = Math.min(b.height, wa.height);
+  b.x = Math.min(Math.max(b.x, wa.x), wa.x + wa.width - b.width);
+  b.y = Math.min(Math.max(b.y, wa.y), wa.y + wa.height - b.height);
+  return b;
 }
 
 function createWindow() {
@@ -79,18 +120,51 @@ function createWindow() {
   );
 
   mainWindow.once('ready-to-show', () => {
+    // Apply the saved opacity before the first paint so the window doesn't flash
+    // at full opacity before the renderer's init() re-applies it.
+    const op = settings.getSetting('opacity');
+    const opacityPct = (typeof op === 'number') ? op : 85;
+    mainWindow.setOpacity(pinned ? 1.0 : opacityPct / 100);
+    windowVisible = true;
     mainWindow.show();
+    mainWindow.focus();
   });
 
   mainWindow.on('blur', () => {
-    if (mainWindow && mainWindow.isVisible() && !pinned) {
-      mainWindow.hide();
+    if (windowVisible && !pinned) {
+      hideWindow();
     }
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    windowVisible = false;
   });
+}
+
+// Toggle visibility by parking the window off-screen instead of hide()/show().
+// On Windows a transparent window's layered surface is destroyed on hide() and
+// rebuilt on show(), which flashes the desktop through for a frame or two — the
+// "blink" on open. Moving it off-screen keeps the surface alive, so bringing it
+// back is instant and flicker-free.
+const OFFSCREEN_POS = { x: -32000, y: -32000 };
+
+function showWindow() {
+  if (!mainWindow) return;
+  mainWindow.setBounds(computeWindowBounds());
+  windowVisible = true;
+  if (!mainWindow.isVisible()) mainWindow.show();
+  mainWindow.focus();
+}
+
+function hideWindow() {
+  if (!mainWindow || !windowVisible) return;
+  windowVisible = false;
+  const { width, height } = mainWindow.getBounds();
+  mainWindow.setBounds({ ...OFFSCREEN_POS, width, height });
+  // Release focus so keystrokes don't go to the now-invisible window. This fires
+  // the blur handler again, but windowVisible is already false so it no-ops.
+  mainWindow.blur();
 }
 
 function toggleWindow() {
@@ -99,13 +173,10 @@ function toggleWindow() {
     return;
   }
 
-  if (mainWindow.isVisible()) {
-    mainWindow.hide();
+  if (windowVisible) {
+    hideWindow();
   } else {
-    const bounds = computeWindowBounds();
-    mainWindow.setBounds(bounds);
-    mainWindow.show();
-    mainWindow.focus();
+    showWindow();
   }
 }
 
@@ -147,11 +218,8 @@ function registerGlobalHotkeys() {
     try {
       globalShortcut.register(quickSettingsHotkey, () => {
         if (mainWindow) {
-          if (!mainWindow.isVisible()) {
-            const bounds = computeWindowBounds();
-            mainWindow.setBounds(bounds);
-            mainWindow.show();
-            mainWindow.focus();
+          if (!windowVisible) {
+            showWindow();
             mainWindow.webContents.send('open-settings');
           } else {
             mainWindow.webContents.send('toggle-settings');
@@ -168,11 +236,8 @@ function registerGlobalHotkeys() {
     try {
       globalShortcut.register(quickPinHotkey, () => {
         if (mainWindow) {
-          if (!mainWindow.isVisible()) {
-            const bounds = computeWindowBounds();
-            mainWindow.setBounds(bounds);
-            mainWindow.show();
-            mainWindow.focus();
+          if (!windowVisible) {
+            showWindow();
           }
           mainWindow.webContents.send('toggle-pin');
         }
@@ -186,11 +251,8 @@ function registerGlobalHotkeys() {
 function applyPreset(preset) {
   settings.setSetting('window_position', preset);
   if (mainWindow) {
-    if (!mainWindow.isVisible()) {
-      const bounds = computeWindowBounds();
-      mainWindow.setBounds(bounds);
-      mainWindow.show();
-      mainWindow.focus();
+    if (!windowVisible) {
+      showWindow();
     } else {
       const bounds = computeWindowBounds();
       mainWindow.setBounds(bounds, { animate: true });
@@ -203,13 +265,23 @@ function applyPreset(preset) {
 }
 
 app.whenReady().then(() => {
-  database.init();
+  try {
+    database.init();
+    notes.ensureAtLeastOneNote();
+  } catch (err) {
+    dialog.showErrorBox(
+      'Aside — Database Error',
+      `Aside could not open its database and has to close.\n\n${err && err.message ? err.message : err}`
+    );
+    app.quit();
+    return;
+  }
   ipc.register();
-  notes.ensureAtLeastOneNote();
 
-  // Natively register the app to launch on system startup
+  // Register the app to launch on system startup, unless the user disabled it.
+  const launchOnStartup = settings.getSetting('launch_on_startup');
   app.setLoginItemSettings({
-    openAtLogin: true,
+    openAtLogin: launchOnStartup !== false,
     args: [app.getAppPath()]
   });
 
@@ -338,7 +410,7 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('window:reposition', (_event, animate = false) => {
-    if (!mainWindow) return;
+    if (!mainWindow || !windowVisible) return;
     const bounds = computeWindowBounds();
     mainWindow.setBounds(bounds, animate ? { animate: true } : undefined);
     return bounds;
@@ -352,14 +424,7 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('window:show', () => {
-    if (mainWindow) {
-      if (!mainWindow.isVisible()) {
-        const bounds = computeWindowBounds();
-        mainWindow.setBounds(bounds);
-      }
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    showWindow();
   });
 
   registerGlobalHotkeys();

@@ -56,9 +56,12 @@ function seedDefaults() {
     window_position: '"bottom-right"',
     font_size: '24',
     preset_hotkeys: '{}',
-    quick_settings_hotkey: '""',
+    quick_settings_hotkey: '"Alt+O"',
     quick_pin_hotkey: '""',
     background_pattern: '"dots"',
+    opacity: '85',
+    taskbar_padding: 'true',
+    launch_on_startup: 'true',
   };
 
   const tx = db.transaction(() => {

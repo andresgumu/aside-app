@@ -35,6 +35,23 @@
   --tint-green: rgba(0, 100, 0, 0.12);
   --tint-purple: rgba(128, 0, 128, 0.12);
   --tint-amber: rgba(184, 134, 11, 0.12);
+
+  /* Motion + shape scale (theme-independent) */
+  --dur-fast: 150ms;
+  --dur: 200ms;
+  --dur-slow: 250ms;
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --focus-ring: color-mix(in srgb, var(--secondary) 70%, transparent);
+
+  /* Semantic accents */
+  --accent-danger: #D32F2F;
+  --accent-pin: #D4A843;
+  --em-color: #D4A843;
+  --code-color: #a84c4c;
+  --search-highlight: rgba(255, 200, 50, 0.25);
 }
 
 [data-theme="light"] {
@@ -55,6 +72,12 @@
   --tint-green: rgba(156, 175, 136, 0.18);
   --tint-purple: rgba(162, 136, 149, 0.18);
   --tint-amber: rgba(210, 180, 140, 0.18);
+
+  /* Theme-specific accent overrides */
+  --accent-pin: #B8941E;
+  --em-color: #8B6914;
+  --code-color: #943b3b;
+  --search-highlight: rgba(210, 160, 40, 0.32);
 }
 
 /* ── Base ──────────────────────────────── */
@@ -92,21 +115,27 @@ body {
   background: var(--secondary);
   opacity: 0;
   box-shadow: 0 1px 12px 2px var(--secondary);
-  transition: opacity 200ms ease;
+  transition: opacity var(--dur) ease;
   pointer-events: none;
   z-index: 100;
 }
 
 body.is-pinned #app::before {
-  background: #D4A843;
-  box-shadow: 0 1px 12px 2px #D4A843;
-  opacity: 0.4;
+  background: var(--accent-pin);
+  box-shadow: 0 1px 12px 2px var(--accent-pin);
+  opacity: 0.55;
 }
 
-[data-theme="light"] body.is-pinned #app::before,
-body.light.is-pinned #app::before {
-  background: #B8941E;
-  box-shadow: 0 1px 12px 2px #B8941E;
+/* ── Keyboard focus rings ──────────────── */
+/* Only show for keyboard users (:focus-visible), never on mouse click. The editor
+   is intentionally excluded — a ring around the main writing surface is noise. */
+button:focus-visible,
+input:focus-visible,
+.tint-circle:focus-visible,
+.pattern-segment:focus-visible,
+.preset-row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 
@@ -164,7 +193,7 @@ body.light.is-pinned #app::before {
   opacity: 0;
   pointer-events: none;
   transform-origin: bottom center;
-  transition: opacity 250ms ease, transform 250ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transition: opacity var(--dur-slow) ease, transform var(--dur-slow) var(--ease-spring);
 }
 
 #controls-wrapper:hover #controls {
@@ -193,7 +222,7 @@ body.light.is-pinned #app::before {
 }
 
 #controls #delete-btn:hover {
-  color: #D32F2F;
+  color: var(--accent-danger);
 }
 
 /* Delete button X draw animation */
@@ -217,7 +246,7 @@ body.light.is-pinned #app::before {
 }
 
 #controls #pin-btn:hover {
-  color: #D4A843;
+  color: var(--accent-pin);
 }
 
 /* Tint button dot hover animation */
@@ -298,7 +327,7 @@ body.light.is-pinned #app::before {
   border-radius: 20px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity var(--dur-fast) ease;
 }
 
 #tint-picker.open {
@@ -448,7 +477,7 @@ body.light.is-pinned #app::before {
   pointer-events: none;
   backdrop-filter: blur(0px);
   -webkit-backdrop-filter: blur(0px);
-  transition: opacity 200ms ease, backdrop-filter 200ms ease, -webkit-backdrop-filter 200ms ease;
+  transition: opacity var(--dur) ease, backdrop-filter var(--dur) ease, -webkit-backdrop-filter var(--dur) ease;
 }
 
 #search-overlay.visible {
@@ -464,13 +493,13 @@ body.light.is-pinned #app::before {
   width: 52%;
   min-width: 200px;
   max-width: 520px;
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--bg) 92%, var(--text) 8%);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
   overflow: hidden;
   transform: scale(0.95);
   opacity: 0;
-  transition: transform 200ms ease, opacity 200ms ease;
+  transition: transform var(--dur) ease, opacity var(--dur) ease;
 }
 
 #search-overlay.visible #search-container {
@@ -563,13 +592,27 @@ body.light.is-pinned #app::before {
   color: var(--text-dim);
 }
 
+.search-empty {
+  padding: 14px 18px;
+  text-align: center;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-dim);
+  user-select: none;
+}
+
+#search-container.compact .search-empty {
+  padding: 10px 14px;
+  font-size: 11px;
+}
+
 .search-match {
   color: var(--text);
   font-weight: 600;
 }
 
 .search-highlight {
-  background: rgba(255, 200, 50, 0.25);
+  background: var(--search-highlight);
   border-radius: 2px;
 }
 
@@ -691,7 +734,7 @@ body.editor-tint-amber .editor-incoming {
 /* ── Markdown inline styles ────────────── */
 
 .md-marker {
-  opacity: 0.3;
+  opacity: 0.4;
 }
 
 [data-theme="dark"] #editor i,
@@ -703,14 +746,7 @@ body.editor-tint-amber .editor-incoming {
 .editor-incoming i,
 .editor-incoming em {
   font-style: italic;
-  color: #D4A843;
-}
-
-[data-theme="light"] #editor i,
-[data-theme="light"] #editor em,
-[data-theme="light"] .editor-incoming i,
-[data-theme="light"] .editor-incoming em {
-  color: #8B6914;
+  color: var(--em-color);
 }
 
 #editor strong,
@@ -744,22 +780,22 @@ body.editor-tint-amber .editor-incoming {
   position: relative;
   display: block;
   /* Basic indent for the text block */
-  padding-left: 20px;
+  padding-left: 32px;
 }
 
 #editor .line.bullet-1,
 .editor-incoming .line.bullet-1 {
-  padding-left: 20px;
+  padding-left: 32px;
 }
 
 #editor .line.bullet-2,
 .editor-incoming .line.bullet-2 {
-  padding-left: 40px;
+  padding-left: 52px;
 }
 
 #editor .line.bullet-3,
 .editor-incoming .line.bullet-3 {
-  padding-left: 60px;
+  padding-left: 72px;
 }
 
 /* The visual bullet dot positioned perfectly outside the padding area */
@@ -775,65 +811,30 @@ body.editor-tint-amber .editor-incoming {
 
 #editor .line.bullet-1::before,
 .editor-incoming .line.bullet-1::before {
-  left: 5px;
+  left: 17px;
 }
 
 #editor .line.bullet-2::before,
 .editor-incoming .line.bullet-2::before {
-  left: 25px;
+  left: 37px;
 }
 
 #editor .line.bullet-3::before,
 .editor-incoming .line.bullet-3::before {
-  left: 45px;
+  left: 57px;
 }
 
 code.md-code {
   font-family: 'Courier New', Courier, monospace;
   background: rgba(128, 128, 128, 0.12);
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   padding: 1px 5px;
   font-size: 0.85em;
-  color: #a84c4c;
+  color: var(--code-color);
 }
 
 [data-theme="light"] code.md-code {
   background: rgba(128, 128, 128, 0.1);
-  color: #943b3b;
-}
-
-/* ── Math Evaluator ────────────────────── */
-
-.math-result {
-  display: block;
-  opacity: 0.6;
-  font-style: italic;
-  pointer-events: none;
-  user-select: none;
-}
-
-/* ── KaTeX Rendered ───────────────────── */
-
-.katex-rendered {
-  display: inline;
-  cursor: pointer;
-}
-
-.katex-rendered.katex-block {
-  display: block;
-  text-align: center;
-  padding: 8px 0;
-  margin: 4px 0;
-}
-
-#editor .katex-rendered .katex {
-  font-size: 1.1em;
-}
-
-.latex-error .md-marker {
-  color: #e74c3c;
-  opacity: 1;
-  text-decoration: underline wavy;
 }
 
 /* ── Checkbox spans ────────────────────── */
@@ -853,6 +854,11 @@ code.md-code {
   text-align: center;
   font-size: 0.75em;
   color: transparent;
+  transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.cb:hover {
+  border-color: var(--secondary);
 }
 
 .cb.checked {
@@ -991,21 +997,27 @@ code.md-code {
   position: absolute;
   bottom: 44px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%) translateY(6px) scale(0.96);
   background: var(--toast-bg);
   color: #fff;
   font-size: 12px;
   font-weight: 500;
   padding: 6px 16px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   white-space: nowrap;
   pointer-events: none;
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--dur) ease, transform var(--dur) var(--ease-spring),
+    visibility 0s linear var(--dur);
   z-index: 40;
 }
 
 #toast.visible {
-  display: block;
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0) scale(1);
+  transition: opacity var(--dur) ease, transform var(--dur) var(--ease-spring);
 }
 
 #toast button {
@@ -1016,10 +1028,11 @@ code.md-code {
   border-radius: 4px;
   padding: 3px 8px;
   cursor: pointer;
+  pointer-events: auto;
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
-  transition: background 150ms ease;
+  transition: background var(--dur-fast) ease;
 }
 
 #toast button:hover {
@@ -1040,7 +1053,7 @@ code.md-code {
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms ease;
+  transition: opacity var(--dur) ease;
 }
 
 #settings-overlay.visible {
@@ -1060,7 +1073,7 @@ code.md-code {
   overflow-y: auto;
   scrollbar-width: none;
   transform: translateY(10px) scale(0.98);
-  transition: transform 250ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  transition: transform var(--dur-slow) var(--ease-spring);
 }
 
 #settings-panel::-webkit-scrollbar {

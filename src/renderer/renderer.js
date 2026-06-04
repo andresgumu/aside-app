@@ -1,5 +1,3 @@
-import katex from 'katex';
-
 const { notes: notesApi, settings: settingsApi } = window.aside;
 
 // ── SVG icons ────────────────────────────
@@ -10,25 +8,10 @@ const ICON_CLOSE = `<svg width="14" height="14" viewBox="0 0 14 14" fill="none"
   <line class="x-line-2" x1="12" y1="2" x2="2" y2="12"/>
 </svg>`;
 
-const ICON_SUN = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"
-  stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-  <circle cx="8" cy="8" r="3"/>
-  <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.41 1.41M11.54
-  11.54l1.41 1.41M3.05 12.95l1.41-1.41M11.54 4.46l1.41-1.41"/></svg>`;
-
-const ICON_MOON = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none"
-  stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M14 8.5A6.5 6.5 0 0 1 7.5 2 6.5 6.5 0 1 0 14 8.5z"/></svg>`;
-
 const ICON_PIN = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
   <path d="M5.5 1h5v2.5L9 5v3.5h2.5L12 10H4l.5-1.5H7V5L5.5 3.5V1z"/>
   <path d="M8 10v5"/></svg>`;
-
-const ICON_GEAR = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
-  stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
-  <path d="m6.7.8h2.6l.2 2a5 5 0 011.3.8l1.7-.9 1.3 2.2-1.5 1.2a5 5 0 010 1.8l1.5 1.2-1.3 2.2-1.7-.9a5 5 0 01-1.3.8l-.2 2H6.7l-.2-2a5 5 0 01-1.3-.8l-1.7.9-1.3-2.2 1.5-1.2a5 5 0 010-1.8L2.2 5.9l1.3-2.2 1.7.9a5 5 0 011.3-.8z"/>
-  <circle cx="8" cy="8" r="2"/></svg>`;
 
 const ICON_MENU = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
@@ -54,6 +37,8 @@ let fontSize = 24;
 let hotkey = 'Alt+A';
 let windowPosition = 'bottom-right';
 let presetHotkeys = {};
+let quickSettingsHotkey = '';
+let quickPinHotkey = '';
 let pinned = false;
 let taskbarPadding = true;
 let appOpacity = 85;
@@ -70,9 +55,10 @@ let timerInterval = null;
 let timerState = null;
 let swipeAccumulator = 0;
 let lastSwipeTime = 0;
-let latexJustUnrendered = false;
-let currentEditingLatexBlock = null;
-let renderLatexTimer = null;
+// True when the current note had no content at the moment we navigated to it. Used
+// so navigating away only auto-deletes notes that were already blank on arrival —
+// never a note the user deliberately cleared this visit.
+let currentNoteEmptyOnArrival = false;
 
 // ── DOM refs ─────────────────────────────
 
@@ -380,7 +366,9 @@ const PRESET_LABELS = {
   'top-left': '↖ Top Left Corner',
   'center': '⊡ Center Screen',
   'left-half': '◧ Left Half Screen',
-  'right-half': '◨ Right Half Screen'
+  'right-half': '◨ Right Half Screen',
+  'left-third': '▏ Left Third Screen',
+  'right-third': '▕ Right Third Screen'
 };
 
 function renderPresetsList() {
@@ -538,6 +526,14 @@ function runSearch(query) {
     if (results.length >= 50) break;
   }
 
+  if (results.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'search-empty';
+    empty.textContent = 'No matches';
+    searchResults.appendChild(empty);
+    return;
+  }
+
   for (const r of results) {
     const item = document.createElement('div');
     item.className = 'search-result';
@@ -663,6 +659,7 @@ function render() {
   noteTimestamp.textContent = formatRelativeTime(note.created_at);
   updateIndicator(currentIndex);
   applyTint(note.tint || null);
+  currentNoteEmptyOnArrival = !editor.textContent.trim();
 }
 
 function updateIndicator(index) {
@@ -702,7 +699,6 @@ function setCursorOffset(target) {
     if (rangeInfo) return;
     for (const child of Array.from(node.childNodes)) {
       if (rangeInfo) return;
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
 
       if (child.nodeType === Node.TEXT_NODE) {
         const text = child.textContent;
@@ -823,16 +819,12 @@ function handleLineFormatting() {
       removePrefixSafely(textNode, isBullet[0]);
     }
   }
-  
-  console.log('editor contenteditable:', editor.contentEditable, 'focused:', document.activeElement === editor);
 }
 
 function getFirstTextNode(node) {
   if (node.nodeType === Node.TEXT_NODE) return node;
   for (const child of node.childNodes) {
     if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('cb')) continue;
-    // skip math
-    if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) continue;
     const found = getFirstTextNode(child);
     if (found) return found;
   }
@@ -882,22 +874,6 @@ function renderInlineSpans(line) {
         i = end + 1; continue;
       }
     }
-    // Inline LaTeX $...$ (not $$)
-    if (line[i] === '$' && line[i + 1] !== '$') {
-      const end = line.indexOf('$', i + 1);
-      if (end !== -1 && end > i + 1) {
-        const tex = line.slice(i + 1, end);
-        const raw = line.slice(i, end + 1);
-        try {
-          const rendered = katex.renderToString(tex, { throwOnError: true, displayMode: false });
-          html += `<span class="katex-rendered" data-latex="${esc(raw)}" contenteditable="false">${rendered}</span>`;
-        } catch (e) {
-          // Parse error: show raw with error markers
-          html += `<span class="latex-error"><span class="md-marker">$</span>${esc(tex)}<span class="md-marker">$</span></span>`;
-        }
-        i = end + 1; continue;
-      }
-    }
     // Literal bold and italic tags from database
     const tagMatch = line.slice(i).match(/^(<\/?(?:b|strong|i|em)>)/i);
     if (tagMatch) {
@@ -931,108 +907,8 @@ function renderInlineSpans(line) {
   return html;
 }
 
-function evaluateExpression(expr, vars = {}) {
-  const tokens = expr.match(/\d+\.\d+|\d+|[a-zA-Z_][a-zA-Z0-9_]*|[+\-*/%()]/g);
-  if (!tokens || tokens.join('').length !== expr.replace(/\s+/g, '').length) return null;
-
-  let pos = 0;
-
-  function parsePrimary() {
-    if (pos >= tokens.length) throw new Error('EOF');
-    let sign = 1;
-    while (pos < tokens.length && (tokens[pos] === '-' || tokens[pos] === '+')) {
-      if (tokens[pos] === '-') sign *= -1;
-      pos++;
-    }
-
-    if (pos >= tokens.length) throw new Error('EOF');
-    const token = tokens[pos++];
-    if (token === '(') {
-      const val = parseExpression();
-      if (pos >= tokens.length || tokens[pos++] !== ')') throw new Error('Missing )');
-      return sign * val;
-    }
-
-    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(token)) {
-      if (token in vars) return sign * vars[token];
-      throw new Error('Undefined var');
-    }
-
-    const num = parseFloat(token);
-    if (isNaN(num)) throw new Error('NaN');
-    return sign * num;
-  }
-
-  function parseMultiplicative() {
-    let left = parsePrimary();
-    while (pos < tokens.length && ['*', '/', '%'].includes(tokens[pos])) {
-      const op = tokens[pos++];
-      const right = parsePrimary();
-      if (op === '*') left *= right;
-      else if (op === '/') left /= right;
-      else if (op === '%') left %= right;
-    }
-    return left;
-  }
-
-  function parseExpression() {
-    let left = parseMultiplicative();
-    while (pos < tokens.length && ['+', '-'].includes(tokens[pos])) {
-      const op = tokens[pos++];
-      const right = parseMultiplicative();
-      if (op === '+') left += right;
-      else if (op === '-') left -= right;
-    }
-    return left;
-  }
-
-  try {
-    const result = parseExpression();
-    if (pos < tokens.length) return null;
-    if (!isFinite(result)) return null;
-    return Number.isInteger(result) ? result : parseFloat(result.toFixed(4));
-  } catch (e) {
-    return null;
-  }
-}
-
-function evaluateLineMath(line, vars) {
-  const trimmed = line.trim();
-  if (trimmed.startsWith('- ')) return null;
-  if (/^(\s*(?:-\s+)?\[[ x]\]\s*)/.test(line)) return null;
-  if (trimmed.includes('`')) return null;
-  if (/\*[^*]+\*/.test(line) || /_[^_]+_/.test(line)) return null;
-  if (trimmed.startsWith('timer ')) return null;
-  if (/\$.+?\$/.test(trimmed)) return null; // LaTeX owns lines with $ delimiters
-
-  let expr = trimmed;
-  let varName = null;
-  const eqIndex = trimmed.indexOf('=');
-
-  if (eqIndex !== -1 && eqIndex === trimmed.lastIndexOf('=')) {
-    const left = trimmed.substring(0, eqIndex).trim();
-    if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(left)) {
-      varName = left;
-      expr = trimmed.substring(eqIndex + 1).trim();
-    }
-  }
-
-  const noSpace = expr.replace(/\s+/g, '');
-  if (!noSpace) return null;
-
-  if (!varName && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(noSpace)) return null;
-
-  const result = evaluateExpression(expr, vars);
-  if (result !== null) {
-    if (varName) vars[varName] = result;
-    return result;
-  }
-  return null;
-}
-
 function contentToHtml(text) {
   if (!text) return '<div class="line"><br></div>';
-  const vars = {};
   return text.split('\n').map(line => {
     let out = '';
     const trimmed = line.trim();
@@ -1040,21 +916,7 @@ function contentToHtml(text) {
 
     const bulletMatch = line.match(/^(\s*)-\s+/);
 
-    // Block LaTeX: entire line is $$...$$
-    const blockLatexMatch = trimmed.match(/^\$\$(.+)\$\$$/);
-
-    if (blockLatexMatch) {
-      const tex = blockLatexMatch[1];
-      try {
-        const rendered = katex.renderToString(tex, { throwOnError: true, displayMode: true });
-        return `<div class="katex-rendered katex-block" data-latex="${esc(trimmed)}" contenteditable="false">${rendered}</div>`;
-      } catch (e) {
-        // Parse error: show raw with error markers
-        out = `<span class="latex-error"><span class="md-marker">$$</span>${esc(tex)}<span class="md-marker">$$</span></span>`;
-        if (!out) out = '<br>';
-        return `<div class="${divClass}">${out}</div>`;
-      }
-    } else if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
+    if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
       out = `<span class="timer-command">${esc(line)}</span>`;
     } else if (line.startsWith('# ')) {
       divClass = 'line heading-1';
@@ -1075,303 +937,9 @@ function contentToHtml(text) {
       out = renderInlineSpans(line);
     }
 
-    const mathResult = evaluateLineMath(line, vars);
-    if (mathResult !== null) {
-      out += `<span class="math-result" contenteditable="false">→ ${mathResult}</span>`;
-    }
-
     if (!out) out = '<br>';
     return `<div class="${divClass}">${out}</div>`;
   }).join('');
-}
-
-// ── Markdown re-render on input ───────────
-
-function updateMathInPlace() {
-  let vars = {};
-  const blocks = Array.from(editor.children);
-  for (const block of blocks) {
-    if (block === editor) continue;
-
-    // Gather text content excluding existing math spans and katex
-    let lineText = '';
-    for (const child of block.childNodes) {
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('math-result')) continue;
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('katex-rendered')) continue;
-      lineText += child.textContent;
-    }
-
-    // Skip lines with LaTeX delimiters
-    if (/\$.+?\$/.test(lineText)) {
-      // Remove existing math result if present
-      const existingMath = block.querySelector('.math-result');
-      if (existingMath) block.removeChild(existingMath);
-      continue;
-    }
-
-    // Find existing math-result span in this block
-    let existingMath = null;
-    for (const child of block.childNodes) {
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('math-result')) {
-        existingMath = child;
-        break;
-      }
-    }
-
-    const res = evaluateLineMath(lineText, vars);
-
-    if (res !== null) {
-      const resultText = '\u2192 ' + res;
-      if (existingMath) {
-        if (existingMath.textContent !== resultText) {
-          existingMath.textContent = resultText;
-        }
-      } else {
-        const mathSpan = document.createElement('span');
-        mathSpan.className = 'math-result';
-        mathSpan.contentEditable = 'false';
-        mathSpan.textContent = resultText;
-        block.appendChild(mathSpan);
-      }
-    } else {
-      if (existingMath) {
-        block.removeChild(existingMath);
-      }
-    }
-  }
-}
-
-// ── LaTeX live rendering ─────────────────
-
-function renderLatexInPlace() {
-  if (latexJustUnrendered) {
-    latexJustUnrendered = false;
-    return;
-  }
-
-  const sel = window.getSelection();
-  if (!sel.rangeCount) return;
-
-  let cursorBlock = sel.focusNode;
-  if (cursorBlock && cursorBlock.nodeType === Node.TEXT_NODE) cursorBlock = cursorBlock.parentElement;
-  if (cursorBlock) cursorBlock = cursorBlock.closest('.line, DIV, P');
-
-  const blocks = Array.from(editor.children);
-  for (const block of blocks) {
-    if (block === editor) continue;
-    const isCursorBlock = (block === cursorBlock);
-
-    // --- Handle already-rendered .katex-rendered elements ---
-    if (isCursorBlock) {
-      const renderedEls = block.querySelectorAll('.katex-rendered');
-      for (const el of renderedEls) {
-        if (isSelectionInsideOrAdjacent(sel, el)) {
-          unrenderLatexElement(el);
-        }
-      }
-      currentEditingLatexBlock = block;
-      continue; // Don't render LaTeX in the block we're currently editing
-    }
-
-    // --- Render raw LaTeX text in blocks the cursor is NOT in ---
-    renderRawLatexInBlock(block);
-  }
-}
-
-function isSelectionInsideOrAdjacent(sel, el) {
-  if (!sel.rangeCount) return false;
-  const range = sel.getRangeAt(0);
-  try {
-    return el.contains(range.startContainer) || el.contains(range.endContainer);
-  } catch (e) {
-    return false;
-  }
-}
-
-function renderRawLatexInBlock(block) {
-  // Collect text nodes (excluding math-result, katex-rendered)
-  const textParts = [];
-  function collectText(node) {
-    for (const child of node.childNodes) {
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList) {
-        if (child.classList.contains('math-result') || child.classList.contains('katex-rendered')) continue;
-      }
-      if (child.nodeType === Node.TEXT_NODE) {
-        textParts.push(child);
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
-        collectText(child);
-      }
-    }
-  }
-  collectText(block);
-
-  // Build full text from text nodes to find LaTeX patterns
-  let fullText = '';
-  const nodeMap = [];
-  for (const tn of textParts) {
-    const start = fullText.length;
-    fullText += tn.textContent;
-    nodeMap.push({ node: tn, startIdx: start, endIdx: fullText.length });
-  }
-
-  if (!fullText.includes('$')) return;
-
-  // Match block $$...$$ first (only if entire text is $$...$$) 
-  const blockMatch = fullText.trim().match(/^\$\$(.+)\$\$$/);
-  if (blockMatch && fullText.trim() === fullText.replace(/[\u200B]/g, '').trim()) {
-    const tex = blockMatch[1];
-    try {
-      const rendered = katex.renderToString(tex, { throwOnError: true, displayMode: true });
-      const el = document.createElement('div');
-      el.className = 'katex-rendered katex-block';
-      el.setAttribute('data-latex', fullText.trim());
-      el.contentEditable = 'false';
-      el.innerHTML = rendered;
-      // Replace entire block content
-      block.innerHTML = '';
-      block.appendChild(el);
-      return;
-    } catch (e) {
-      // Parse error — leave raw
-      return;
-    }
-  }
-
-  // Match inline $...$ (not $$)
-  const inlineRegex = /(?<!\$)\$(?!\$)(.+?)(?<!\$)\$(?!\$)/g;
-  let match;
-  const replacements = [];
-  while ((match = inlineRegex.exec(fullText)) !== null) {
-    replacements.push({ start: match.index, end: match.index + match[0].length, tex: match[1], raw: match[0] });
-  }
-
-  if (replacements.length === 0) return;
-
-  // Sort descending by start to replace without shifting offsets
-  replacements.sort((a, b) => b.start - a.start);
-
-  for (const rep of replacements) {
-    try {
-      const rendered = katex.renderToString(rep.tex, { throwOnError: true, displayMode: false });
-      const el = document.createElement('span');
-      el.className = 'katex-rendered';
-      el.setAttribute('data-latex', rep.raw);
-      el.contentEditable = 'false';
-      el.innerHTML = rendered;
-      replaceTextRange(block, nodeMap, rep.start, rep.end, el);
-    } catch (e) {
-      // Parse error — leave as raw text
-    }
-  }
-}
-
-function replaceTextRange(block, nodeMap, start, end, newEl) {
-  let startNode = null, startOffset = 0;
-  let endNode = null, endOffset = 0;
-
-  for (const entry of nodeMap) {
-    if (!startNode && entry.endIdx > start) {
-      startNode = entry.node;
-      startOffset = start - entry.startIdx;
-    }
-    if (entry.endIdx >= end) {
-      endNode = entry.node;
-      endOffset = end - entry.startIdx;
-      break;
-    }
-  }
-
-  if (!startNode || !endNode) return;
-
-  if (startNode === endNode) {
-    const before = startNode.textContent.substring(0, startOffset);
-    const after = startNode.textContent.substring(endOffset);
-    const parent = startNode.parentNode;
-
-    if (after) parent.insertBefore(document.createTextNode(after), startNode.nextSibling);
-    parent.insertBefore(newEl, startNode.nextSibling);
-    if (before) {
-      startNode.textContent = before;
-    } else {
-      parent.removeChild(startNode);
-    }
-  } else {
-    const parent = startNode.parentNode;
-    const before = startNode.textContent.substring(0, startOffset);
-    const after = endNode.textContent.substring(endOffset);
-
-    let current = startNode.nextSibling;
-    while (current && current !== endNode) {
-      const next = current.nextSibling;
-      parent.removeChild(current);
-      current = next;
-    }
-
-    if (after) parent.insertBefore(document.createTextNode(after), endNode.nextSibling);
-    parent.insertBefore(newEl, endNode.nextSibling || null);
-    parent.removeChild(endNode);
-
-    if (before) {
-      startNode.textContent = before;
-    } else {
-      parent.removeChild(startNode);
-    }
-  }
-}
-
-function unrenderLatexElement(el) {
-  const rawLatex = el.getAttribute('data-latex') || '';
-  const parent = el.parentNode;
-
-  let openDelim, closeDelim, innerTex;
-  if (rawLatex.startsWith('$$') && rawLatex.endsWith('$$')) {
-    openDelim = '$$';
-    closeDelim = '$$';
-    innerTex = rawLatex.slice(2, -2);
-  } else if (rawLatex.startsWith('$') && rawLatex.endsWith('$')) {
-    openDelim = '$';
-    closeDelim = '$';
-    innerTex = rawLatex.slice(1, -1);
-  } else {
-    const textNode = document.createTextNode(rawLatex);
-    parent.replaceChild(textNode, el);
-    return;
-  }
-
-  const openSpan = document.createElement('span');
-  openSpan.className = 'md-marker';
-  openSpan.textContent = openDelim;
-
-  const texNode = document.createTextNode(innerTex);
-
-  const closeSpan = document.createElement('span');
-  closeSpan.className = 'md-marker';
-  closeSpan.textContent = closeDelim;
-
-  parent.insertBefore(openSpan, el);
-  parent.insertBefore(texNode, el);
-  parent.insertBefore(closeSpan, el);
-  parent.removeChild(el);
-
-  // Place cursor inside the inner text
-  const sel = window.getSelection();
-  const range = document.createRange();
-  range.setStart(texNode, innerTex.length);
-  range.collapse(true);
-  sel.removeAllRanges();
-  sel.addRange(range);
-}
-
-function handleLatexClick(e) {
-  const rendered = e.target.closest('.katex-rendered');
-  if (!rendered || !editor.contains(rendered)) return;
-
-  e.preventDefault();
-  e.stopPropagation();
-
-  latexJustUnrendered = true;
-  unrenderLatexElement(rendered);
-  debouncedSave();
 }
 
 function htmlToContent() {
@@ -1379,19 +947,6 @@ function htmlToContent() {
 
   function walk(node) {
     for (const child of node.childNodes) {
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('math-result')) {
-        continue;
-      }
-      // KaTeX rendered element: extract raw LaTeX from data-latex
-      if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('katex-rendered')) {
-        const rawLatex = child.getAttribute('data-latex') || '';
-        out += rawLatex;
-        // If it's a block element, add newline
-        if (child.classList.contains('katex-block') && out.length > 0 && !out.endsWith('\n')) {
-          out += '\n';
-        }
-        continue;
-      }
       if (child.nodeType === Node.TEXT_NODE) {
         // preserve \uE000 marker
         out += child.textContent.replace(/\u200B/g, '');
@@ -1410,12 +965,18 @@ function htmlToContent() {
 
         if (prefix) out += prefix;
 
+        // Bold/italic rendered from markdown carry their own ** / * markers as text
+        // inside (md-marker spans), so walking the children already reproduces them.
+        // Emitting the tag too would double up and accumulate nested tags on every
+        // round-trip. Only emit a literal tag for a bare element that has no markers
+        // (legacy content authored with raw <b>/<strong> tags).
         const isFmt = /^(B|STRONG|I|EM)$/.test(child.nodeName);
-        if (isFmt) out += `<${child.nodeName.toLowerCase()}>`;
+        const emitTag = isFmt && !(child.querySelector && child.querySelector('.md-marker'));
+        if (emitTag) out += `<${child.nodeName.toLowerCase()}>`;
 
         walk(child);
 
-        if (isFmt) out += `</${child.nodeName.toLowerCase()}>`;
+        if (emitTag) out += `</${child.nodeName.toLowerCase()}>`;
 
         if (isBlock && out.length > 0 && !out.endsWith('\n')) {
           out += '\n';
@@ -1511,6 +1072,16 @@ function debouncedSave() {
   saveTimer = setTimeout(saveCurrentNote, 300);
 }
 
+// Persist immediately, cancelling any pending debounce. Used when the window is
+// about to hide or the app is closing so the last keystrokes aren't lost.
+function flushSave() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  saveCurrentNote();
+}
+
 function saveLastActive() {
   if (notes.length) {
     settingsApi.set('last_active_note_id', notes[currentIndex].id);
@@ -1567,7 +1138,7 @@ async function navigate(direction) {
   const content = htmlToContent();
 
   let newIndex;
-  if (content.trim() === '' && notes.length > 1) {
+  if (content.trim() === '' && currentNoteEmptyOnArrival && notes.length > 1) {
     await notesApi.delete(current.id);
     notes.splice(currentIndex, 1);
     showToast('empty note deleted');
@@ -1873,20 +1444,14 @@ function bindEvents() {
   editor.addEventListener('input', () => {
     handleLineFormatting();
     handleCheckboxTyping();
-    updateMathInPlace();
-    renderLatexInPlace();
     debouncedSave();
     ensureCursorVisible();
   });
 
-  editor.addEventListener('click', handleLatexClick);
-
-  document.addEventListener('selectionchange', () => {
-    clearTimeout(renderLatexTimer);
-    renderLatexTimer = setTimeout(renderLatexInPlace, 50);
-  });
-
-
+  // Flush any pending save when the window loses focus (it's about to hide) or
+  // the app is closing, so the last <300ms of typing isn't lost.
+  window.addEventListener('blur', flushSave);
+  window.addEventListener('pagehide', flushSave);
 
   editor.addEventListener('keydown', (e) => {
     if (e.key === 'Tab') {
@@ -1956,7 +1521,6 @@ function bindEvents() {
           if (prev && prev.nodeType === Node.ELEMENT_NODE && prev.classList.contains('cb')) {
             e.preventDefault();
             prev.remove();
-            updateMathInPlace();
             debouncedSave();
             return;
           }
@@ -1969,7 +1533,6 @@ function bindEvents() {
         if (nodeBefore && nodeBefore.nodeType === Node.ELEMENT_NODE && nodeBefore.classList.contains('cb')) {
           e.preventDefault();
           nodeBefore.remove();
-          updateMathInPlace();
           debouncedSave();
           return;
         }
@@ -2017,6 +1580,12 @@ function bindEvents() {
         debouncedSave();
         handleTimerCommand(cmd);
         return;
+      }
+
+      // Looks like a timer command but isn't a valid one — give feedback instead
+      // of silently treating it as a normal line.
+      if (/^timer\s+\S/.test(blockText.trim())) {
+        showToast('unknown timer command — try: study, read, stop, pause, resume');
       }
 
       // Heading lines: break out of heading, new line is plain
@@ -2130,52 +1699,6 @@ function bindEvents() {
         return;
       }
 
-      // Math line: add extra blank line
-      const getBlockTextNoMath = (el) => {
-        let t = '';
-        for (const child of el.childNodes) {
-          if (child.nodeType === Node.ELEMENT_NODE && child.classList && child.classList.contains('math-result')) continue;
-          t += child.textContent;
-        }
-        return t;
-      };
-
-      const mathBlockText = getBlockTextNoMath(block);
-      console.log('Enter handler fired, line content:', mathBlockText);
-
-      const isMathLine = (() => {
-        let vars = {};
-        let curr = block.previousElementSibling;
-        const prevTexts = [];
-        while (curr) {
-          if (curr !== editor) prevTexts.unshift(getBlockTextNoMath(curr));
-          curr = curr.previousElementSibling;
-        }
-        for (const l of prevTexts) evaluateLineMath(l, vars);
-        return evaluateLineMath(mathBlockText, vars) !== null;
-      })();
-
-      if (isMathLine) {
-        const newDiv1 = document.createElement('div');
-        newDiv1.className = 'line';
-        newDiv1.innerHTML = '<br>';
-        const newDiv2 = document.createElement('div');
-        newDiv2.className = 'line';
-        newDiv2.innerHTML = '<br>';
-        block.after(newDiv1);
-        newDiv1.after(newDiv2);
-
-        const newRange = document.createRange();
-        newRange.setStart(newDiv2, 0);
-        newRange.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(newRange);
-        updateMathInPlace();
-        ensureCursorVisible();
-        debouncedSave();
-        return;
-      }
-
       // Default: split line at cursor, content after cursor goes to new div
       const range = sel.getRangeAt(0);
       const afterRange = document.createRange();
@@ -2263,7 +1786,25 @@ function bindEvents() {
       return;
     }
 
-    if (e.ctrlKey && e.key.toLowerCase() === 'n') {
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
+      e.preventDefault();
+      deleteCurrentNote();
+      return;
+    }
+
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      togglePin();
+      return;
+    }
+
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      toggleTheme();
+      return;
+    }
+
+    if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'n') {
       e.preventDefault();
       createNote();
     } else if (e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft') {

@@ -2,42 +2,33 @@ const { ipcMain } = require('electron');
 const notes = require('./notes');
 const settings = require('./settings');
 
+// Wrap a handler so a thrown DB/runtime error is returned as { error } instead of
+// rejecting the invoke() promise — an unhandled rejection would crash the renderer.
+function safeHandle(channel, fn) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      return await fn(event, ...args);
+    } catch (err) {
+      console.error(`IPC handler "${channel}" failed:`, err);
+      return { error: (err && err.message) ? err.message : 'internal error' };
+    }
+  });
+}
+
 function register() {
-  ipcMain.handle('notes:getAll', () => {
-    return notes.getAllNotes();
-  });
+  safeHandle('notes:getAll', () => notes.getAllNotes());
+  safeHandle('notes:get', (_event, id) => notes.getNoteById(id));
+  safeHandle('notes:create', () => notes.createNote());
+  safeHandle('notes:updateContent', (_event, id, content) =>
+    notes.updateNoteContent(id, content));
+  safeHandle('notes:updateTint', (_event, id, tint) =>
+    notes.updateNoteTint(id, tint));
+  safeHandle('notes:delete', (_event, id) => notes.deleteNote(id));
 
-  ipcMain.handle('notes:get', (_event, id) => {
-    return notes.getNoteById(id);
-  });
-
-  ipcMain.handle('notes:create', () => {
-    return notes.createNote();
-  });
-
-  ipcMain.handle('notes:updateContent', (_event, id, content) => {
-    return notes.updateNoteContent(id, content);
-  });
-
-  ipcMain.handle('notes:updateTint', (_event, id, tint) => {
-    return notes.updateNoteTint(id, tint);
-  });
-
-  ipcMain.handle('notes:delete', (_event, id) => {
-    return notes.deleteNote(id);
-  });
-
-  ipcMain.handle('settings:getAll', () => {
-    return settings.getAllSettings();
-  });
-
-  ipcMain.handle('settings:get', (_event, key) => {
-    return settings.getSetting(key);
-  });
-
-  ipcMain.handle('settings:set', (_event, key, value) => {
-    return settings.setSetting(key, value);
-  });
+  safeHandle('settings:getAll', () => settings.getAllSettings());
+  safeHandle('settings:get', (_event, key) => settings.getSetting(key));
+  safeHandle('settings:set', (_event, key, value) =>
+    settings.setSetting(key, value));
 }
 
 module.exports = { register };
