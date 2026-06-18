@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('aside', {
       ipcRenderer.invoke('notes:updateContent', id, content),
     updateTint: (id, tint) =>
       ipcRenderer.invoke('notes:updateTint', id, tint),
+    updateTitle: (id, title) =>
+      ipcRenderer.invoke('notes:updateTitle', id, title),
     delete: (id) => ipcRenderer.invoke('notes:delete', id),
   },
   settings: {
@@ -25,9 +27,14 @@ contextBridge.exposeInMainWorld('aside', {
     reposition: (animate) => ipcRenderer.invoke('window:reposition', animate),
     setOpacity: (value) => ipcRenderer.invoke('window:setOpacity', value),
     show: () => ipcRenderer.invoke('window:show'),
+    setDragActive: (active) => ipcRenderer.send('window:setDragActive', active),
+    clearCustomPosition: () => ipcRenderer.invoke('window:clearCustomPosition'),
+    onShown: (callback) => ipcRenderer.on('window-shown', callback),
+    onHidden: (callback) => ipcRenderer.on('window-hidden', callback),
     onOpenSettings: (callback) => ipcRenderer.on('open-settings', callback),
     onToggleSettings: (callback) => ipcRenderer.on('toggle-settings', callback),
     onTogglePin: (callback) => ipcRenderer.on('toggle-pin', callback),
+    onNavigateNote: (callback) => ipcRenderer.on('navigate-note', callback),
     onPositionChanged: (callback) => ipcRenderer.on('position-changed', callback),
   },
 });

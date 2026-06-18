@@ -40,7 +40,10 @@
   --dur-fast: 150ms;
   --dur: 200ms;
   --dur-slow: 250ms;
+  --dur-slide: 300ms;
   --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  /* Decelerating ease for content slides (easeOutQuint-ish, no overshoot) */
+  --ease-slide: cubic-bezier(0.22, 1, 0.36, 1);
   --r-sm: 6px;
   --r-md: 8px;
   --r-lg: 12px;
@@ -52,6 +55,10 @@
   --em-color: #D4A843;
   --code-color: #a84c4c;
   --search-highlight: rgba(255, 200, 50, 0.25);
+
+  /* Frosted-glass elevation: layered drop shadow + a faint top highlight */
+  --shadow-panel: 0 8px 28px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.20);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 [data-theme="light"] {
@@ -78,6 +85,8 @@
   --em-color: #8B6914;
   --code-color: #943b3b;
   --search-highlight: rgba(210, 160, 40, 0.32);
+  --shadow-panel: 0 8px 26px rgba(60, 40, 20, 0.16), 0 2px 8px rgba(60, 40, 20, 0.10);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 /* ── Base ──────────────────────────────── */
@@ -91,6 +100,18 @@ body {
   font-family: 'Clash Grotesk', 'Segoe UI', system-ui, sans-serif;
   font-size: var(--font-size, 24px);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* While Ctrl is held, the whole app becomes an OS drag region so the window can be
+   moved natively (no transparent-window smearing), with a grab cursor as a hint. */
+body.window-draggable #app {
+  -webkit-app-region: drag;
+}
+
+body.window-draggable,
+body.window-draggable * {
+  cursor: grab !important;
 }
 
 /* ── App layout ────────────────────────── */
@@ -101,8 +122,19 @@ body {
   height: 100%;
   position: relative;
   background: var(--bg);
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   overflow: hidden;
+  /* Faint top-edge highlight so the surface reads as lit from above. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: opacity var(--dur) ease;
+}
+
+/* Summon (Alt+A) reveal. While parked off-screen the window carries .app-hidden
+   (opacity 0); since #app is already transparent the instant it lands on-screen,
+   removing the class fades it up with NO content flash. Opacity only — a transform
+   on #app would break the glass panels' backdrop-filter. */
+#app.app-hidden {
+  opacity: 0;
 }
 
 #app::before {
@@ -185,11 +217,12 @@ input:focus-visible,
   gap: 4px;
   margin-bottom: -10px;
   /* offset slightly down into padding so it touches trigger */
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border-radius: var(--r-md);
   padding: 4px;
+  box-shadow: var(--shadow-panel), var(--glass-highlight);
   opacity: 0;
   pointer-events: none;
   transform-origin: bottom center;
@@ -321,10 +354,11 @@ input:focus-visible,
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   border-radius: 20px;
+  box-shadow: var(--shadow-panel), var(--glass-highlight);
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--dur-fast) ease;
@@ -495,7 +529,7 @@ input:focus-visible,
   max-width: 520px;
   border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--bg) 92%, var(--text) 8%);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28), 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-panel), var(--glass-highlight);
   overflow: hidden;
   transform: scale(0.95);
   opacity: 0;
@@ -636,6 +670,21 @@ input:focus-visible,
   pointer-events: none;
   user-select: none;
   z-index: 5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#note-timestamp .note-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+#note-timestamp .note-title::after {
+  content: '·';
+  margin: 0 6px;
+  color: var(--text-dim);
+  font-weight: 500;
 }
 
 #editor,
@@ -683,6 +732,19 @@ body.editor-tint-amber .editor-incoming {
   background-color: var(--tint-amber);
 }
 
+/* Extend the tint across the footer so the *whole* note takes the colour,
+   not just the editor pane. The footer overlays #app's opaque --bg, so the
+   translucent tint lands on the same base and matches the editor exactly. */
+#footer {
+  transition: background-color var(--dur-slow) ease;
+}
+
+body.editor-tint-red #footer { background-color: var(--tint-red); }
+body.editor-tint-blue #footer { background-color: var(--tint-blue); }
+body.editor-tint-green #footer { background-color: var(--tint-green); }
+body.editor-tint-purple #footer { background-color: var(--tint-purple); }
+body.editor-tint-amber #footer { background-color: var(--tint-amber); }
+
 [data-pattern="dots"] #editor,
 [data-pattern="dots"] .editor-incoming {
   background-image: radial-gradient(circle, var(--dot-color) 1px, transparent 1px);
@@ -715,12 +777,16 @@ body.editor-tint-amber .editor-incoming {
   overflow-y: hidden;
 }
 
+/* Carousel slide — smooth decelerating spring on transform, with a slight opacity
+   fade so the notes read as layered depth rather than a flat swap. */
 #editor.sliding {
-  transition: transform 175ms ease;
+  transition: transform var(--dur-slide) var(--ease-slide), opacity var(--dur-slide) ease;
+  will-change: transform, opacity;
 }
 
 .editor-incoming {
-  transition: transform 175ms ease;
+  transition: transform var(--dur-slide) var(--ease-slide), opacity var(--dur-slide) ease;
+  will-change: transform, opacity;
 }
 
 #editor {
@@ -758,6 +824,8 @@ body.editor-tint-amber .editor-incoming {
 .editor-incoming .line.heading-1 {
   font-size: 1.75em;
   font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
   color: var(--secondary);
   display: block;
   margin-top: 0.5em;
@@ -768,6 +836,8 @@ body.editor-tint-amber .editor-incoming {
 .editor-incoming .line.heading-2 {
   font-size: 1.25em;
   font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
   color: var(--secondary);
   display: block;
   margin-top: 0.5em;
@@ -841,18 +911,21 @@ code.md-code {
 
 .cb {
   display: inline-block;
-  width: 0.95em;
-  height: 0.95em;
-  border: 1.5px solid var(--text-dim);
-  border-radius: 3px;
-  vertical-align: text-bottom;
+  width: 1.05em;
+  height: 1.05em;
+  border: 1.6px solid var(--text-dim);
+  border-radius: 0.28em;
+  /* overflow:hidden gives the inline-block a stable bottom-edge baseline, so the
+     box doesn't jump when the checkmark glyph appears on check. */
+  overflow: hidden;
+  /* Tuned so the box sits centred on the lowercase text rather than dropping
+     to the descender line. */
+  vertical-align: -0.2em;
   cursor: pointer;
   position: relative;
-  margin: 0 4px 0 1px;
+  margin: 0 0.4em 0 0.1em;
   user-select: none;
   line-height: 1;
-  text-align: center;
-  font-size: 0.75em;
   color: transparent;
   transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
 }
@@ -867,6 +940,8 @@ code.md-code {
   color: var(--bg);
 }
 
+/* Checkmark is absolutely positioned so it never adds to layout — the box stays
+   put when toggled, it just fills green and reveals the tick. */
 .cb.checked::after {
   content: '✓';
   position: absolute;
@@ -874,7 +949,15 @@ code.md-code {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 600;
+  font-size: 0.78em;
+  font-weight: 700;
+  line-height: 1;
+  animation: cb-check var(--dur) var(--ease-spring) both;
+}
+
+@keyframes cb-check {
+  from { opacity: 0; transform: scale(0.2); }
+  to   { opacity: 1; transform: scale(1); }
 }
 
 .timer-command {
@@ -932,6 +1015,178 @@ code.md-code {
   color: var(--text-dim);
   letter-spacing: 0.5px;
   white-space: nowrap;
+}
+
+/* ── Table-of-contents hover overlay ───── */
+
+#indicator {
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: var(--r-sm);
+  transition: color var(--dur-fast) ease;
+}
+
+#indicator:hover {
+  color: var(--text);
+}
+
+#toc-overlay {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%) translateY(8px) scale(0.96);
+  transform-origin: bottom center;
+  width: 264px;
+  max-height: 50vh;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-panel), var(--glass-highlight);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 25;
+  transition: opacity var(--dur) ease, transform var(--dur) var(--ease-spring);
+}
+
+#toc-overlay.open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0) scale(1);
+}
+
+#toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+#toc-list::-webkit-scrollbar {
+  display: none;
+}
+
+.toc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text);
+  transition: background var(--dur-fast) ease;
+}
+
+.toc-row:hover {
+  background: var(--control-hover);
+}
+
+.toc-marker {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: background var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+
+.toc-row.current {
+  background: color-mix(in srgb, var(--secondary) 12%, transparent);
+}
+
+.toc-row.current .toc-marker {
+  background: var(--secondary);
+  transform: scale(1.25);
+}
+
+.toc-index {
+  flex: 0 0 auto;
+  min-width: 14px;
+  text-align: right;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.toc-row.current .toc-index {
+  color: var(--secondary);
+}
+
+.toc-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toc-row-label.untitled {
+  color: var(--text-dim);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.toc-edit-btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease, color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+.toc-row:hover .toc-edit-btn,
+.toc-row.current .toc-edit-btn {
+  opacity: 1;
+}
+
+.toc-edit-btn:hover {
+  color: var(--text);
+  background: var(--control-hover);
+}
+
+.toc-title-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--text);
+  caret-color: var(--secondary);
+}
+
+.toc-time {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.toc-empty {
+  padding: 10px 12px;
+  text-align: center;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-dim);
 }
 
 #timer-container {
@@ -1062,16 +1317,17 @@ code.md-code {
 }
 
 #settings-panel {
-  background: color-mix(in srgb, var(--bg) 85%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  border-radius: var(--r-md);
   padding: 22px 20px;
   width: calc(100% - 32px);
   container-type: inline-size;
   max-height: calc(100% - 32px);
   overflow-y: auto;
   scrollbar-width: none;
+  box-shadow: var(--shadow-panel), var(--glass-highlight);
   transform: translateY(10px) scale(0.98);
   transition: transform var(--dur-slow) var(--ease-spring);
 }
@@ -1567,4 +1823,50 @@ body.light .theme-thumb {
   color: var(--text-dim);
   min-width: 28px;
   text-align: right;
+}
+
+/* ── Tactile press feedback ────────────── */
+/* Placed late so it augments (not loses to) each control's own transition.
+   Small controls press in; wide rows press subtly; the slider thumb grows. */
+#controls-trigger,
+#controls button,
+#toast button,
+.pattern-segment {
+  transition: transform var(--dur-fast) var(--ease-spring),
+    background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+#controls-trigger:active,
+#controls button:active,
+#toast button:active,
+.pattern-segment:active {
+  transform: scale(0.92);
+}
+
+.preset-row {
+  transition: background var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.preset-row:active {
+  transform: scale(0.985);
+}
+
+.slider-group input[type="range"]::-webkit-slider-thumb {
+  transition: transform var(--dur-fast) var(--ease-spring);
+}
+
+.slider-group input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.25);
+}
+
+/* Respect users who prefer reduced motion — keep feedback, drop the springs. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

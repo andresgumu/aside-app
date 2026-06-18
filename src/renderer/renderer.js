@@ -28,6 +28,12 @@ const ICON_PALETTE = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none
   <circle class="dot-3" cx="11.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
 </svg>`;
 
+const ICON_PENCIL = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"
+  stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M11.5 2.5l2 2L6 12l-2.5.5L4 10z"/>
+  <path d="M10.5 3.5l2 2"/>
+</svg>`;
+
 // ── State ────────────────────────────────
 
 let notes = [];
@@ -39,6 +45,8 @@ let windowPosition = 'bottom-right';
 let presetHotkeys = {};
 let quickSettingsHotkey = '';
 let quickPinHotkey = '';
+let nextNoteHotkey = '';
+let prevNoteHotkey = '';
 let pinned = false;
 let taskbarPadding = true;
 let appOpacity = 85;
@@ -51,10 +59,19 @@ let searchOpen = false;
 let saveTimer = null;
 let toastTimer = null;
 let searchTimer = null;
+let tocCloseTimer = null;
+let tocEditing = false;
+// Two-click delete confirmation for titled notes: holds the id awaiting a second
+// click and the timer that clears that pending state.
+let pendingDeleteId = null;
+let pendingDeleteTimer = null;
 let timerInterval = null;
 let timerState = null;
 let swipeAccumulator = 0;
 let lastSwipeTime = 0;
+// Direction requested while a slide is mid-flight; processed when it completes so
+// rapid navigation chains smoothly instead of being dropped.
+let pendingNavDirection = 0;
 // True when the current note had no content at the moment we navigated to it. Used
 // so navigating away only auto-deletes notes that were already blank on arrival —
 // never a note the user deliberately cleared this visit.
@@ -71,8 +88,11 @@ const noteTimestamp = document.getElementById('note-timestamp');
 const editor = document.getElementById('editor');
 const deleteBtn = document.getElementById('delete-btn');
 const themeSwitch = document.getElementById('theme-switch');
+const appEl = document.getElementById('app');
 const pinBtn = document.getElementById('pin-btn');
 const indicator = document.getElementById('indicator');
+const tocOverlay = document.getElementById('toc-overlay');
+const tocList = document.getElementById('toc-list');
 const timerUi = document.getElementById('timer-ui');
 const controlsTrigger = document.getElementById('controls-trigger');
 const toastEl = document.getElementById('toast');
@@ -80,6 +100,64 @@ const settingsOverlay = document.getElementById('settings-overlay');
 const hotkeyBtn = document.getElementById('hotkey-btn');
 const quickSettingsBtn = document.getElementById('quick-settings-hotkey-btn');
 const quickPinBtn = document.getElementById('quick-pin-hotkey-btn');
+const nextNoteBtn = document.getElementById('next-note-hotkey-btn');
+const prevNoteBtn = document.getElementById('prev-note-hotkey-btn');
+
+// "Simple" presets are single global actions (as opposed to the window-position
+// presets) — each maps to one settings key, one state var, and one button.
+const SIMPLE_PRESETS = {
+  quick_settings: 'Quick Settings',
+  quick_pin: 'Quick Pin',
+  next_note: 'Next Note',
+  prev_note: 'Previous Note',
+};
+
+function simplePresetBtn(preset) {
+  switch (preset) {
+    case 'quick_settings': return quickSettingsBtn;
+    case 'quick_pin': return quickPinBtn;
+    case 'next_note': return nextNoteBtn;
+    case 'prev_note': return prevNoteBtn;
+    default: return null;
+  }
+}
+
+function getSimplePresetHotkey(preset) {
+  switch (preset) {
+    case 'quick_settings': return quickSettingsHotkey;
+    case 'quick_pin': return quickPinHotkey;
+    case 'next_note': return nextNoteHotkey;
+    case 'prev_note': return prevNoteHotkey;
+    default: return '';
+  }
+}
+
+function setSimplePresetHotkey(preset, val) {
+  switch (preset) {
+    case 'quick_settings': quickSettingsHotkey = val; break;
+    case 'quick_pin': quickPinHotkey = val; break;
+    case 'next_note': nextNoteHotkey = val; break;
+    case 'prev_note': prevNoteHotkey = val; break;
+  }
+}
+
+function refreshSimplePresetButtons() {
+  for (const preset of Object.keys(SIMPLE_PRESETS)) {
+    simplePresetBtn(preset).textContent = getSimplePresetHotkey(preset) || '–';
+  }
+}
+
+// Human label for any preset key (window-position or simple), for toast messages.
+function presetLabelFor(preset) {
+  return PRESET_LABELS[preset] || SIMPLE_PRESETS[preset] || preset;
+}
+
+// Clear a preset's locally-cached hotkey after the main process reassigned it.
+function clearPresetLocally(preset) {
+  if (!preset) return;
+  if (SIMPLE_PRESETS[preset]) setSimplePresetHotkey(preset, '');
+  else presetHotkeys[preset] = '';
+}
 const presetsList = document.getElementById('presets-list');
 const fontSizeSlider = document.getElementById('font-size-slider');
 const fontSizeValue = document.getElementById('font-size-value');
@@ -103,8 +181,9 @@ async function init() {
 
   quickSettingsHotkey = settings.quick_settings_hotkey || '';
   quickPinHotkey = settings.quick_pin_hotkey || '';
-  quickSettingsBtn.textContent = quickSettingsHotkey || '–';
-  quickPinBtn.textContent = quickPinHotkey || '–';
+  nextNoteHotkey = settings.next_note_hotkey || '';
+  prevNoteHotkey = settings.prev_note_hotkey || '';
+  refreshSimplePresetButtons();
 
   backgroundPattern = settings.background_pattern || 'dots';
   taskbarPadding = settings.taskbar_padding !== false;
@@ -115,7 +194,7 @@ async function init() {
   applyBackgroundPattern();
   // Apply initial opacity based on pinned state
   document.body.classList.toggle('is-pinned', pinned);
-  window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
+  applyWindowOpacity();
 
   deleteBtn.innerHTML = ICON_CLOSE;
   pinBtn.innerHTML = ICON_PIN;
@@ -160,13 +239,21 @@ function applyFontSize() {
 
 // ── Pin ──────────────────────────────────
 
+// The native window opacity dims the whole window (it's an OS-level setting), so
+// keep it fully opaque whenever the settings menu is open or the window is pinned —
+// the chosen opacity should only affect the notes view, not the settings UI.
+function applyWindowOpacity() {
+  const opaque = pinned || settingsOpen;
+  window.aside.window.setOpacity(opaque ? 1.0 : (appOpacity / 100));
+}
+
 function togglePin() {
   pinned = !pinned;
   pinBtn.classList.toggle('pinned', pinned);
   document.body.classList.toggle('is-pinned', pinned);
   pinBtn.title = pinned ? 'Unpin window' : 'Pin window';
   window.aside.window.setPinned(pinned);
-  window.aside.window.setOpacity(pinned ? 1.0 : (appOpacity / 100));
+  applyWindowOpacity();
 }
 
 // ── Settings overlay ─────────────────────
@@ -187,6 +274,7 @@ function openSettings() {
   opacitySlider.value = appOpacity;
   opacityValue.textContent = appOpacity + '%';
   settingsOverlay.classList.add('visible');
+  applyWindowOpacity(); // settings is now open → make the whole window fully opaque
 }
 
 function showSettingsCategory(cat) {
@@ -204,6 +292,7 @@ function closeSettings() {
     cancelHotkeyRecording();
   }
   settingsOverlay.classList.remove('visible');
+  applyWindowOpacity(); // settings closed → restore the notes-view opacity
   focusEditor();
 }
 
@@ -212,12 +301,10 @@ function cancelHotkeyRecording() {
   recordingHotkey = false;
   window.aside.window.registerHotkeys();
 
-  if (recordingPreset === 'quick_settings') {
-    quickSettingsBtn.classList.remove('recording');
-    quickSettingsBtn.textContent = quickSettingsHotkey || '–';
-  } else if (recordingPreset === 'quick_pin') {
-    quickPinBtn.classList.remove('recording');
-    quickPinBtn.textContent = quickPinHotkey || '–';
+  if (recordingPreset && SIMPLE_PRESETS[recordingPreset]) {
+    const btn = simplePresetBtn(recordingPreset);
+    btn.classList.remove('recording');
+    btn.textContent = getSimplePresetHotkey(recordingPreset) || '–';
   } else if (!recordingPreset) {
     hotkeyBtn.classList.remove('recording');
     hotkeyBtn.textContent = hotkey;
@@ -239,14 +326,14 @@ function startHotkeyRecording(preset = null) {
   hotkeyBtn.classList.remove('recording');
   quickSettingsBtn.classList.remove('recording');
   quickPinBtn.classList.remove('recording');
+  nextNoteBtn.classList.remove('recording');
+  prevNoteBtn.classList.remove('recording');
   Array.from(presetsList.querySelectorAll('.preset-hotkey-btn')).forEach(btn => btn.classList.remove('recording'));
 
-  if (preset === 'quick_settings') {
-    quickSettingsBtn.textContent = 'press keys…';
-    quickSettingsBtn.classList.add('recording');
-  } else if (preset === 'quick_pin') {
-    quickPinBtn.textContent = 'press keys…';
-    quickPinBtn.classList.add('recording');
+  if (preset && SIMPLE_PRESETS[preset]) {
+    const btn = simplePresetBtn(preset);
+    btn.textContent = 'press keys…';
+    btn.classList.add('recording');
   } else if (!preset) {
     hotkeyBtn.textContent = 'press keys…';
     hotkeyBtn.classList.add('recording');
@@ -270,6 +357,12 @@ function keyEventToAccelerator(e) {
 
   let key = e.key;
   if (key === ' ') key = 'Space';
+  // Map DOM arrow names to Electron accelerator names so arrow-based hotkeys
+  // (e.g. the Next/Previous Note defaults) register correctly.
+  else if (key === 'ArrowLeft') key = 'Left';
+  else if (key === 'ArrowRight') key = 'Right';
+  else if (key === 'ArrowUp') key = 'Up';
+  else if (key === 'ArrowDown') key = 'Down';
   else if (key.length === 1) key = key.toUpperCase();
 
   if (!parts.length) return null;
@@ -294,8 +387,10 @@ async function applyHotkey(accel, preset = null) {
       hotkey = result.hotkey;
       hotkeyBtn.textContent = hotkey;
       if (result.action === 'reassigned') {
+        clearPresetLocally(result.oldPreset);
         renderPresetsList(); // refresh to show old preset is cleared
-        showToast(`Bound ${hotkey} to Global Toggle — removed from ${PRESET_LABELS[result.oldPreset]}`);
+        refreshSimplePresetButtons();
+        showToast(`Bound ${hotkey} to Global Toggle — removed from ${presetLabelFor(result.oldPreset)}`);
       } else {
         showToast(`Bound ${hotkey} to Global Toggle`);
       }
@@ -303,34 +398,23 @@ async function applyHotkey(accel, preset = null) {
   } else {
     if (accel === 'Delete' || accel === 'Backspace') accel = '';
 
-    if (preset === 'quick_settings' || preset === 'quick_pin') {
+    if (SIMPLE_PRESETS[preset]) {
       const result = await window.aside.window.setPresetHotkey(preset, accel);
+      const label = SIMPLE_PRESETS[preset];
 
-      const label = preset === 'quick_settings' ? 'Quick Settings' : 'Quick Pin';
       if (result.action === 'error') {
         showToast(result.message || 'invalid hotkey');
       } else if (result.action === 'cleared') {
-        if (preset === 'quick_settings') quickSettingsHotkey = '';
-        else quickPinHotkey = '';
+        setSimplePresetHotkey(preset, '');
         showToast(`Cleared ${label}`);
       } else if (result.action === 'reassigned') {
-        if (preset === 'quick_settings') quickSettingsHotkey = result.hotkey;
-        else quickPinHotkey = result.hotkey;
-
-        let oldLabel = result.oldPreset;
-        if (PRESET_LABELS[oldLabel]) oldLabel = PRESET_LABELS[oldLabel];
-        else if (oldLabel === 'quick_settings') oldLabel = 'Quick Settings';
-        else if (oldLabel === 'quick_pin') oldLabel = 'Quick Pin';
-
-        showToast(`Bound ${accel} to ${label} — removed from ${oldLabel}`);
+        setSimplePresetHotkey(preset, result.hotkey);
+        clearPresetLocally(result.oldPreset);
+        showToast(`Bound ${accel} to ${label} — removed from ${presetLabelFor(result.oldPreset)}`);
       } else if (result.action === 'bound') {
-        if (preset === 'quick_settings') quickSettingsHotkey = result.hotkey;
-        else quickPinHotkey = result.hotkey;
+        setSimplePresetHotkey(preset, result.hotkey);
         showToast(`Bound ${accel} to ${label}`);
       }
-
-      quickSettingsBtn.textContent = quickSettingsHotkey || '–';
-      quickPinBtn.textContent = quickPinHotkey || '–';
 
     } else {
       const result = await window.aside.window.setPresetHotkey(preset, accel);
@@ -341,20 +425,15 @@ async function applyHotkey(accel, preset = null) {
         presetHotkeys[preset] = '';
       } else if (result.action === 'reassigned') {
         presetHotkeys[preset] = result.hotkey;
-        presetHotkeys[result.oldPreset] = '';
-
-        let oldLabel = result.oldPreset;
-        if (PRESET_LABELS[oldLabel]) oldLabel = PRESET_LABELS[oldLabel];
-        else if (oldLabel === 'quick_settings') oldLabel = 'Quick Settings';
-        else if (oldLabel === 'quick_pin') oldLabel = 'Quick Pin';
-
-        showToast(`Bound ${accel} to ${PRESET_LABELS[preset]} — removed from ${oldLabel}`);
+        clearPresetLocally(result.oldPreset);
+        showToast(`Bound ${accel} to ${presetLabelFor(preset)} — removed from ${presetLabelFor(result.oldPreset)}`);
       } else if (result.action === 'bound') {
         presetHotkeys[preset] = result.hotkey;
-        showToast(`Bound ${accel} to ${PRESET_LABELS[preset]}`);
+        showToast(`Bound ${accel} to ${presetLabelFor(preset)}`);
       }
     }
 
+    refreshSimplePresetButtons();
     renderPresetsList(); // fully rerender the list to clean inputs across all buttons
   }
 }
@@ -408,6 +487,8 @@ function renderPresetsList() {
 async function applyPosition(pos) {
   windowPosition = pos;
   await settingsApi.set('window_position', pos);
+  // A chosen preset overrides any custom drag position.
+  await window.aside.window.clearCustomPosition();
   window.aside.window.reposition(true);
   
   // Live re-evaluate layout if settings is currently open
@@ -431,9 +512,10 @@ function applyOpacityFromSlider(val) {
   appOpacity = val;
   opacityValue.textContent = val + '%';
   settingsApi.set('opacity', val);
-  if (!pinned) {
-    window.aside.window.setOpacity(val / 100);
-  }
+  // While the settings menu is open the window stays fully opaque; the new value
+  // takes effect on the notes view when settings closes. applyWindowOpacity()
+  // handles both the pinned and settings-open cases.
+  applyWindowOpacity();
 }
 
 function applyBackgroundPattern() {
@@ -656,7 +738,7 @@ function render() {
     note.content = editor.innerHTML;
     notesApi.updateContent(note.id, note.content);
   }
-  noteTimestamp.textContent = formatRelativeTime(note.created_at);
+  renderNoteTimestamp(note);
   updateIndicator(currentIndex);
   applyTint(note.tint || null);
   currentNoteEmptyOnArrival = !editor.textContent.trim();
@@ -664,6 +746,170 @@ function render() {
 
 function updateIndicator(index) {
   indicator.textContent = `${index + 1} / ${notes.length}`;
+}
+
+// Render the top-right label: the note's title (if any) followed by relative time.
+function renderNoteTimestamp(note) {
+  noteTimestamp.innerHTML = '';
+  if (note.title) {
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'note-title';
+    titleSpan.textContent = note.title;
+    noteTimestamp.appendChild(titleSpan);
+  }
+  const timeSpan = document.createElement('span');
+  timeSpan.className = 'note-time';
+  timeSpan.textContent = formatRelativeTime(note.created_at);
+  noteTimestamp.appendChild(timeSpan);
+}
+
+// ── Table of contents overlay ────────────
+
+function renderToc() {
+  tocList.innerHTML = '';
+
+  if (!notes.length) {
+    const empty = document.createElement('div');
+    empty.className = 'toc-empty';
+    empty.textContent = 'No notes';
+    tocList.appendChild(empty);
+    return;
+  }
+
+  notes.forEach((note, i) => {
+    const row = document.createElement('div');
+    row.className = 'toc-row' + (i === currentIndex ? ' current' : '');
+
+    const marker = document.createElement('span');
+    marker.className = 'toc-marker';
+
+    const index = document.createElement('span');
+    index.className = 'toc-index';
+    index.textContent = i + 1;
+
+    const label = document.createElement('span');
+    label.className = 'toc-row-label';
+    if (note.title) {
+      label.textContent = note.title;
+    } else {
+      label.classList.add('untitled');
+      label.textContent = 'Untitled';
+    }
+
+    const time = document.createElement('span');
+    time.className = 'toc-time';
+    time.textContent = formatRelativeTime(note.created_at);
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'toc-edit-btn';
+    editBtn.title = 'Rename note';
+    editBtn.innerHTML = ICON_PENCIL;
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      beginTocRename(i, label);
+    });
+
+    row.append(marker, index, label, time, editBtn);
+    row.addEventListener('click', () => jumpToNote(i));
+    tocList.appendChild(row);
+  });
+}
+
+function beginTocRename(i, label) {
+  if (tocEditing) return;
+  tocEditing = true;
+  cancelTocClose();
+
+  const note = notes[i];
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'toc-title-input';
+  input.value = note.title || '';
+  input.placeholder = 'Title…';
+  input.maxLength = 60;
+  input.spellcheck = false;
+
+  let committed = false;
+  const commit = (save) => {
+    if (committed) return;
+    committed = true;
+    tocEditing = false;
+    if (save) {
+      const title = input.value.trim() || null;
+      note.title = title;
+      notesApi.updateTitle(note.id, title);
+      if (i === currentIndex) renderNoteTimestamp(note);
+    }
+    renderToc();
+  };
+
+  input.addEventListener('click', (e) => e.stopPropagation());
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); commit(false); }
+  });
+  input.addEventListener('blur', () => commit(true));
+
+  label.replaceWith(input);
+  input.focus();
+  input.select();
+}
+
+function openToc() {
+  cancelTocClose();
+  if (tocOverlay.classList.contains('open')) return;
+  renderToc();
+  tocOverlay.classList.add('open');
+}
+
+function closeToc() {
+  cancelTocClose();
+  tocEditing = false;
+  tocOverlay.classList.remove('open');
+}
+
+function scheduleTocClose() {
+  cancelTocClose();
+  // Grace delay so moving from the indicator up onto the overlay doesn't close it.
+  tocCloseTimer = setTimeout(() => {
+    if (!tocEditing) tocOverlay.classList.remove('open');
+  }, 160);
+}
+
+function cancelTocClose() {
+  if (tocCloseTimer) {
+    clearTimeout(tocCloseTimer);
+    tocCloseTimer = null;
+  }
+}
+
+// Jump to an arbitrary note with the slide animation, in the direction of travel.
+function jumpToNote(targetIndex) {
+  closeToc();
+  if (animating || targetIndex === currentIndex || targetIndex < 0 || targetIndex >= notes.length) {
+    return;
+  }
+
+  clearTimeout(saveTimer);
+  const current = notes[currentIndex];
+  current.content = htmlToContent();
+  notesApi.updateContent(current.id, current.content);
+
+  const direction = targetIndex > currentIndex ? 1 : -1;
+  const newNote = notes[targetIndex];
+  const newHtml = contentToHtml(newNote.content);
+  const oldTint = current.tint || null;
+  const newTint = newNote.tint || null;
+
+  updateIndicator(targetIndex);
+
+  animateSlide(direction, newHtml, newTint, oldTint, () => {
+    currentIndex = targetIndex;
+    render();
+    focusEditor();
+    saveLastActive();
+  });
 }
 
 // ── HTML escape ───────────────────────────
@@ -778,6 +1024,38 @@ function setCursorOffset(target) {
   sel.addRange(range);
 }
 
+// On a freshly-focused empty note, contenteditable can drop the first typed
+// character directly under #editor (a sibling of the line div) instead of inside
+// it. When that happens line/heading/checklist formatting can't see it (block is
+// #editor). Detect that stray text node, wrap it in a .line div, drop the leftover
+// empty filler line, and keep the caret in place — so the first line behaves like
+// any other.
+function rescueStrayCaretText() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+
+  const node = sel.anchorNode;
+  if (!node || node.nodeType !== Node.TEXT_NODE || node.parentNode !== editor) return;
+
+  const caretOffset = sel.anchorOffset;
+  const line = document.createElement('div');
+  line.className = 'line';
+  editor.insertBefore(line, node);
+  line.appendChild(node);
+
+  const isEmptyFiller = (el) =>
+    el && el.nodeType === Node.ELEMENT_NODE && /^(DIV|P)$/.test(el.nodeName) &&
+    !el.textContent.trim() && el.querySelector('br');
+  if (isEmptyFiller(line.nextSibling)) line.nextSibling.remove();
+  if (isEmptyFiller(line.previousSibling)) line.previousSibling.remove();
+
+  const range = document.createRange();
+  range.setStart(node, Math.min(caretOffset, node.textContent.length));
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
 function handleLineFormatting() {
   const sel = window.getSelection();
   if (!sel.rangeCount) return;
@@ -827,6 +1105,21 @@ function getFirstTextNode(node) {
     if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('cb')) continue;
     const found = getFirstTextNode(child);
     if (found) return found;
+  }
+  return null;
+}
+
+// Returns the checkbox span if `block` begins with one (i.e. it's a checklist
+// line), ignoring leading whitespace / zero-width spacers and <br>. Otherwise null.
+function leadingCheckbox(block) {
+  for (const child of block.childNodes) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      if (/^[​\s]*$/.test(child.textContent)) continue;
+      return null; // real text precedes any checkbox
+    }
+    if (child.nodeName === 'BR') continue;
+    if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('cb')) return child;
+    return null;
   }
   return null;
 }
@@ -1113,8 +1406,21 @@ async function deleteCurrentNote() {
     return;
   }
 
-  clearTimeout(saveTimer);
   const note = notes[currentIndex];
+
+  // Titled notes require a second click to confirm — they're harder to lose.
+  if (note.title && pendingDeleteId !== note.id) {
+    pendingDeleteId = note.id;
+    clearTimeout(pendingDeleteTimer);
+    pendingDeleteTimer = setTimeout(() => { pendingDeleteId = null; }, 3000);
+    showToast(`"${note.title}" is titled — click delete again to confirm`);
+    return;
+  }
+
+  clearTimeout(pendingDeleteTimer);
+  pendingDeleteId = null;
+
+  clearTimeout(saveTimer);
   const result = await notesApi.delete(note.id);
   if (result.error) return;
 
@@ -1128,7 +1434,10 @@ async function deleteCurrentNote() {
 // ── Navigation ───────────────────────────
 
 async function navigate(direction) {
-  if (animating) return;
+  if (animating) {
+    pendingNavDirection = direction; // queue; processed when the current slide ends
+    return;
+  }
   const target = currentIndex + direction;
   if (target < 0 || target >= notes.length) return;
 
@@ -1138,7 +1447,7 @@ async function navigate(direction) {
   const content = htmlToContent();
 
   let newIndex;
-  if (content.trim() === '' && currentNoteEmptyOnArrival && notes.length > 1) {
+  if (content.trim() === '' && currentNoteEmptyOnArrival && notes.length > 1 && !current.title) {
     await notesApi.delete(current.id);
     notes.splice(currentIndex, 1);
     showToast('empty note deleted');
@@ -1156,19 +1465,41 @@ async function navigate(direction) {
 
   const newNote = notes[newIndex];
   const newHtml = contentToHtml(newNote.content);
+  const oldTint = current.tint || null;
+  const newTint = newNote.tint || null;
 
   updateIndicator(newIndex);
 
-  animateSlide(direction, newHtml, () => {
+  animateSlide(direction, newHtml, newTint, oldTint, () => {
     currentIndex = newIndex;
     render();
     focusEditor();
     saveLastActive();
+    if (pendingNavDirection) {
+      const d = pendingNavDirection;
+      pendingNavDirection = 0;
+      navigate(d);
+    }
   });
 }
 
-function animateSlide(direction, newHtml, onComplete) {
+// Reveal #app when the window is summoned. The window is pre-hidden (.app-hidden,
+// opacity 0) while parked off-screen — see the window blur handler — so removing
+// the class here fades it up from nothing. Crucially #app is ALREADY transparent
+// at the moment it's moved on-screen, so its content never flashes first.
+function revealApp() {
+  if (appEl) appEl.classList.remove('app-hidden');
+}
+
+function animateSlide(direction, newHtml, newTint, oldTint, onComplete) {
   animating = true;
+
+  // Pin the outgoing note to its own tint via an inline colour so switching the
+  // body tint (below) doesn't snap it to the new colour mid-slide.
+  editor.style.backgroundColor = oldTint ? `var(--tint-${oldTint})` : 'var(--bg)';
+  // Apply the incoming note's tint up front: the footer cross-fades to it and
+  // the incoming editor slides in already wearing the right colour.
+  applyTint(newTint);
 
   const incoming = document.createElement('div');
   incoming.className = 'editor-incoming';
@@ -1178,14 +1509,17 @@ function animateSlide(direction, newHtml, onComplete) {
   const exitTo = direction === 1 ? '-100%' : '100%';
 
   incoming.style.transform = `translateX(${enterFrom})`;
+  incoming.style.opacity = '0.4';
   editorViewport.appendChild(incoming);
 
-  // Force reflow so initial transform is applied before transition starts
+  // Force reflow so the initial transform/opacity apply before the transition starts
   incoming.offsetHeight;
 
   editor.classList.add('sliding');
   editor.style.transform = `translateX(${exitTo})`;
+  editor.style.opacity = '0.4';
   incoming.style.transform = 'translateX(0)';
+  incoming.style.opacity = '1';
 
   let done = false;
   function cleanup() {
@@ -1193,13 +1527,22 @@ function animateSlide(direction, newHtml, onComplete) {
     done = true;
     editor.classList.remove('sliding');
     editor.style.transform = '';
+    editor.style.opacity = '';
+    // Release the pinned tint. The body already carries the new tint, so suppress
+    // the editor's background transition for one frame to snap (not fade) it to
+    // match the incoming note exactly as we hand off.
+    editor.style.transition = 'none';
+    editor.style.backgroundColor = '';
+    editor.offsetHeight; // reflow to commit the change before restoring transition
+    editor.style.transition = '';
     incoming.remove();
     animating = false;
     onComplete();
   }
 
+  // transform + opacity finish together; first transitionend wins (once)
   incoming.addEventListener('transitionend', cleanup, { once: true });
-  setTimeout(cleanup, 225);
+  setTimeout(cleanup, 360);
 }
 
 // ── Toast ────────────────────────────────
@@ -1340,8 +1683,29 @@ function handleTimerCommand(cmd) {
 function focusEditor() {
   editor.focus();
   const sel = window.getSelection();
-  sel.selectAllChildren(editor);
-  sel.collapseToEnd();
+  const last = editor.lastChild;
+  if (!last) {
+    sel.selectAllChildren(editor);
+    sel.collapseToEnd();
+    return;
+  }
+  // Place the caret at the end of the last line *inside* its div, not at the
+  // editor root. Otherwise the first keystrokes (e.g. "# " for a heading, or
+  // "[]" for a checklist) land as a direct child of #editor where line
+  // formatting can't see them.
+  const range = document.createRange();
+  const tail = last.lastChild;
+  if (tail && tail.nodeName === 'BR') {
+    // Empty line: sit *before* the filler <br> (offset 0-ish) so typing replaces
+    // it cleanly — same position new lines use, which is what makes them work.
+    range.setStart(last, Array.from(last.childNodes).indexOf(tail));
+    range.collapse(true);
+  } else {
+    range.selectNodeContents(last);
+    range.collapse(false);
+  }
+  sel.removeAllRanges();
+  sel.addRange(range);
 }
 
 function ensureCursorVisible() {
@@ -1383,6 +1747,13 @@ function ensureCursorVisible() {
 
 function bindEvents() {
   deleteBtn.addEventListener('click', deleteCurrentNote);
+
+  // Table-of-contents overlay: hover the indicator to open; a short grace delay on
+  // leaving lets the mouse cross the gap onto the overlay without it closing.
+  indicator.addEventListener('mouseenter', openToc);
+  indicator.addEventListener('mouseleave', scheduleTocClose);
+  tocOverlay.addEventListener('mouseenter', cancelTocClose);
+  tocOverlay.addEventListener('mouseleave', scheduleTocClose);
   themeSwitch.addEventListener('click', toggleTheme);
   pinBtn.addEventListener('click', togglePin);
   settingsOverlay.addEventListener('click', (e) => {
@@ -1391,6 +1762,8 @@ function bindEvents() {
   hotkeyBtn.addEventListener('click', () => startHotkeyRecording(null));
   quickSettingsBtn.addEventListener('click', () => startHotkeyRecording('quick_settings'));
   quickPinBtn.addEventListener('click', () => startHotkeyRecording('quick_pin'));
+  nextNoteBtn.addEventListener('click', () => startHotkeyRecording('next_note'));
+  prevNoteBtn.addEventListener('click', () => startHotkeyRecording('prev_note'));
 
   const groupHeaders = document.querySelectorAll('.settings-group-header');
   groupHeaders.forEach(header => {
@@ -1442,16 +1815,42 @@ function bindEvents() {
   editor.addEventListener('click', handleCheckboxClick);
 
   editor.addEventListener('input', () => {
+    rescueStrayCaretText();
     handleLineFormatting();
     handleCheckboxTyping();
     debouncedSave();
     ensureCursorVisible();
   });
 
-  // Flush any pending save when the window loses focus (it's about to hide) or
-  // the app is closing, so the last <300ms of typing isn't lost.
-  window.addEventListener('blur', flushSave);
+  // On focus loss, flush state and close overlays. Visibility is controlled solely
+  // by the main process via 'window-shown' / 'window-hidden' IPC — the renderer
+  // never independently toggles .app-hidden, which eliminates the blur/focus race
+  // that caused the show-hide-show stutter on Windows transparent windows.
+  window.addEventListener('blur', () => {
+    flushSave();
+    closeToc();
+    setWindowDragArmed(false);
+  });
   window.addEventListener('pagehide', flushSave);
+
+  // Ctrl + drag anywhere repositions the whole window. While Ctrl is held we mark
+  // the app as an OS drag region (CSS -webkit-app-region: drag) so Windows moves the
+  // window natively — this avoids the transparent-window smearing that frame-by-frame
+  // setPosition produces. The main process persists the final position on 'moved'.
+  let windowDragArmed = false;
+  function setWindowDragArmed(on) {
+    if (windowDragArmed === on) return;
+    windowDragArmed = on;
+    document.body.classList.toggle('window-draggable', on);
+    window.aside.window.setDragActive(on);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Control') setWindowDragArmed(true);
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.key === 'Control') setWindowDragArmed(false);
+  });
 
   editor.addEventListener('keydown', (e) => {
     if (e.key === 'Tab') {
@@ -1617,20 +2016,23 @@ function bindEvents() {
         return;
       }
 
-      // Checkbox auto-continue
-      const cbMatch = blockText.match(/^(\s*(?:-\s+)?\[[ x]\]\s*)/);
-      if (cbMatch) {
-        const prefix = cbMatch[1];
-        if (blockText.trim() === prefix.trim()) {
-          // Empty checkbox line — clear it
+      // Checklist auto-continue: lines that begin with a checkbox span keep the
+      // checklist going on Enter. Pressing Enter on an empty checklist line (just
+      // the box, no text) exits checklist mode — the "Enter twice to leave" gesture.
+      const leadCb = leadingCheckbox(block);
+      if (leadCb) {
+        const hasText = block.textContent.replace(/[​\s]/g, '') !== '';
+        if (!hasText) {
+          // Empty checklist line — drop the box and fall back to a plain line.
           block.innerHTML = '<br>';
+          block.className = 'line';
           const r = document.createRange();
           r.setStart(block, 0);
           r.collapse(true);
           sel.removeAllRanges();
           sel.addRange(r);
         } else {
-          // Split at cursor, new line gets checkbox prefix
+          // Split at the cursor; the new line starts with a fresh unchecked box.
           const range = sel.getRangeAt(0);
           const afterRange = document.createRange();
           afterRange.setStart(range.endContainer, range.endOffset);
@@ -1639,17 +2041,17 @@ function bindEvents() {
 
           const newDiv = document.createElement('div');
           newDiv.className = 'line';
-          const newPrefix = prefix.replace(/\[x\]/, '[ ]');
-          const prefixText = document.createTextNode(newPrefix);
-          newDiv.appendChild(prefixText);
-          if (extracted.textContent.length > 0) {
+          newDiv.appendChild(createCheckboxSpan(false));
+          const spacer = document.createTextNode('​');
+          newDiv.appendChild(spacer);
+          if (extracted.textContent.replace(/[​]/g, '').length > 0) {
             newDiv.appendChild(extracted);
           }
 
           block.after(newDiv);
 
           const newRange = document.createRange();
-          newRange.setStart(prefixText, prefixText.length);
+          newRange.setStart(spacer, spacer.length);
           newRange.collapse(true);
           sel.removeAllRanges();
           sel.addRange(newRange);
@@ -1780,6 +2182,12 @@ function bindEvents() {
       return;
     }
 
+    if (e.key === 'Escape' && tocOverlay.classList.contains('open')) {
+      e.preventDefault();
+      closeToc();
+      return;
+    }
+
     if (e.ctrlKey && e.key.toLowerCase() === 'f') {
       e.preventDefault();
       openSearch();
@@ -1904,6 +2312,16 @@ function bindEvents() {
   });
 
   if (window.aside && window.aside.window) {
+    if (window.aside.window.onShown) {
+      window.aside.window.onShown(() => {
+        revealApp();
+      });
+    }
+    if (window.aside.window.onHidden) {
+      window.aside.window.onHidden(() => {
+        if (appEl) appEl.classList.add('app-hidden');
+      });
+    }
     if (window.aside.window.onOpenSettings) {
       window.aside.window.onOpenSettings(() => {
         if (!settingsOpen) openSettings();
@@ -1917,6 +2335,12 @@ function bindEvents() {
     if (window.aside.window.onTogglePin) {
       window.aside.window.onTogglePin(() => {
         togglePin();
+      });
+    }
+    if (window.aside.window.onNavigateNote) {
+      window.aside.window.onNavigateNote((_event, direction) => {
+        if (settingsOpen || searchOpen) return;
+        navigate(direction);
       });
     }
     if (window.aside.window.onPositionChanged) {

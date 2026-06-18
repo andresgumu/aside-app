@@ -52,14 +52,14 @@
                 </div>
               </div>
               <div class="settings-row">
-                <label>Font size</label>
+                <label>Font Size</label>
                 <div class="slider-group">
                   <input type="range" id="font-size-slider" min="12" max="20" step="1">
                   <span id="font-size-value"></span>
                 </div>
               </div>
               <div class="settings-row">
-                <label>Opacity</label>
+                <label>Note Transparency</label>
                 <div class="slider-group">
                   <input type="range" id="opacity-slider" min="50" max="100" step="1">
                   <span id="opacity-value"></span>
@@ -129,7 +129,15 @@
                 <button class="preset-hotkey-btn" id="quick-pin-hotkey-btn"></button>
               </div>
               <div class="settings-row">
-                <label>Taskbar padding</label>
+                <label>Previous Note</label>
+                <button class="preset-hotkey-btn" id="prev-note-hotkey-btn"></button>
+              </div>
+              <div class="settings-row">
+                <label>Next Note</label>
+                <button class="preset-hotkey-btn" id="next-note-hotkey-btn"></button>
+              </div>
+              <div class="settings-row">
+                <label>Taskbar Padding</label>
                 <div class="toggle-switch" id="taskbar-pad-switch">
                   <div class="toggle-track">
                     <div class="toggle-thumb"></div>
@@ -153,6 +161,9 @@
         <div id="timer-container">
           <div id="timer-divider"></div>
           <span id="timer-ui"></span>
+        </div>
+        <div id="toc-overlay">
+          <div id="toc-list"></div>
         </div>
       </div>
       <div id="controls-wrapper">

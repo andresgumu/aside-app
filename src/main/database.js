@@ -42,6 +42,12 @@ function migrate() {
     // Column might already exist
   }
 
+  try {
+    db.exec('ALTER TABLE notes ADD COLUMN title TEXT;');
+  } catch (err) {
+    // Column might already exist
+  }
+
   seedDefaults();
 }
 
@@ -58,6 +64,8 @@ function seedDefaults() {
     preset_hotkeys: '{}',
     quick_settings_hotkey: '"Alt+O"',
     quick_pin_hotkey: '""',
+    next_note_hotkey: '"Ctrl+Alt+Right"',
+    prev_note_hotkey: '"Ctrl+Alt+Left"',
     background_pattern: '"dots"',
     opacity: '85',
     taskbar_padding: 'true',

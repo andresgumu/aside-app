@@ -18,10 +18,11 @@ if (!gotInstanceLock) {
 
 let mainWindow = null;
 let pinned = false;
-// Tracks logical visibility. We never hide()/show() after first launch (see
-// showWindow/hideWindow), so BrowserWindow.isVisible() stays true even when the
-// window is parked off-screen — this flag is the source of truth instead.
+let userDragging = false;
+let showCooldown = false;
+let lastToggleTime = 0;
 let windowVisible = false;
+let blurHideTimer = null;
 
 const POSITION_MAP = {
   'bottom-right': (sw, sh, bp) => {
@@ -93,6 +94,14 @@ function computeWindowBounds() {
   b.height = Math.min(b.height, wa.height);
   b.x = Math.min(Math.max(b.x, wa.x), wa.x + wa.width - b.width);
   b.y = Math.min(Math.max(b.y, wa.y), wa.y + wa.height - b.height);
+
+  // A custom drag position (set by Ctrl+dragging the window) overrides the preset
+  // origin; the size still comes from the active preset. Clamp it on-screen.
+  const custom = settings.getSetting('custom_position');
+  if (custom && typeof custom.x === 'number' && typeof custom.y === 'number') {
+    b.x = Math.min(Math.max(custom.x, wa.x), wa.x + wa.width - b.width);
+    b.y = Math.min(Math.max(custom.y, wa.y), wa.y + wa.height - b.height);
+  }
   return b;
 }
 
@@ -120,20 +129,38 @@ function createWindow() {
   );
 
   mainWindow.once('ready-to-show', () => {
-    // Apply the saved opacity before the first paint so the window doesn't flash
-    // at full opacity before the renderer's init() re-applies it.
     const op = settings.getSetting('opacity');
     const opacityPct = (typeof op === 'number') ? op : 85;
     mainWindow.setOpacity(pinned ? 1.0 : opacityPct / 100);
+    showCooldown = true;
+    setTimeout(() => { showCooldown = false; }, 500);
     windowVisible = true;
     mainWindow.show();
     mainWindow.focus();
   });
 
   mainWindow.on('blur', () => {
+    if (showCooldown) return;
     if (windowVisible && !pinned) {
-      hideWindow();
+      clearTimeout(blurHideTimer);
+      blurHideTimer = setTimeout(() => {
+        if (mainWindow && windowVisible && !pinned && !mainWindow.isFocused()) {
+          hideWindow();
+        }
+      }, 200);
     }
+  });
+
+  mainWindow.on('focus', () => {
+    clearTimeout(blurHideTimer);
+  });
+
+  mainWindow.on('moved', () => {
+    // Persist only user-initiated Ctrl+drag moves; ignore our own setBounds() calls
+    // for show/hide/preset positioning.
+    if (!userDragging || !mainWindow) return;
+    const [x, y] = mainWindow.getPosition();
+    settings.setSetting('custom_position', { x, y });
   });
 
   mainWindow.on('closed', () => {
@@ -142,28 +169,39 @@ function createWindow() {
   });
 }
 
-// Toggle visibility by parking the window off-screen instead of hide()/show().
-// On Windows a transparent window's layered surface is destroyed on hide() and
-// rebuilt on show(), which flashes the desktop through for a frame or two — the
-// "blink" on open. Moving it off-screen keeps the surface alive, so bringing it
-// back is instant and flicker-free.
-const OFFSCREEN_POS = { x: -32000, y: -32000 };
-
 function showWindow() {
   if (!mainWindow) return;
+  const wasVisible = windowVisible;
+  userDragging = false;
+
+  showCooldown = true;
+  clearTimeout(blurHideTimer);
+  setTimeout(() => { showCooldown = false; }, 500);
+
+  mainWindow.setOpacity(0);
+  mainWindow.setIgnoreMouseEvents(false);
   mainWindow.setBounds(computeWindowBounds());
   windowVisible = true;
   if (!mainWindow.isVisible()) mainWindow.show();
   mainWindow.focus();
+
+  const op = settings.getSetting('opacity');
+  const targetOpacity = pinned ? 1.0 : ((typeof op === 'number' ? op : 85) / 100);
+  mainWindow.setOpacity(targetOpacity);
+
+  if (!wasVisible) {
+    mainWindow.webContents.send('window-shown');
+  }
 }
 
 function hideWindow() {
   if (!mainWindow || !windowVisible) return;
+  clearTimeout(blurHideTimer);
+  userDragging = false;
   windowVisible = false;
-  const { width, height } = mainWindow.getBounds();
-  mainWindow.setBounds({ ...OFFSCREEN_POS, width, height });
-  // Release focus so keystrokes don't go to the now-invisible window. This fires
-  // the blur handler again, but windowVisible is already false so it no-ops.
+  mainWindow.webContents.send('window-hidden');
+  mainWindow.setOpacity(0);
+  mainWindow.setIgnoreMouseEvents(true);
   mainWindow.blur();
 }
 
@@ -174,6 +212,7 @@ function toggleWindow() {
   }
 
   if (windowVisible) {
+    if (showCooldown) return;
     hideWindow();
   } else {
     showWindow();
@@ -187,7 +226,12 @@ function registerGlobalHotkeys() {
   globalShortcut.unregisterAll();
 
   try {
-    globalShortcut.register(globalToggle, toggleWindow);
+    globalShortcut.register(globalToggle, () => {
+      const now = Date.now();
+      if (now - lastToggleTime < 300) return;
+      lastToggleTime = now;
+      toggleWindow();
+    });
   } catch (err) {
     console.error('Failed to register global toggle hotkey:', globalToggle);
   }
@@ -246,11 +290,46 @@ function registerGlobalHotkeys() {
       console.error('Failed to register quick pin hotkey:', quickPinHotkey);
     }
   }
+
+  const nextNoteHotkey = settings.getSetting('next_note_hotkey') || '';
+  if (nextNoteHotkey) {
+    try {
+      globalShortcut.register(nextNoteHotkey, () => {
+        if (mainWindow) {
+          if (!windowVisible) {
+            showWindow();
+          }
+          mainWindow.webContents.send('navigate-note', 1);
+        }
+      });
+    } catch (err) {
+      console.error('Failed to register next note hotkey:', nextNoteHotkey);
+    }
+  }
+
+  const prevNoteHotkey = settings.getSetting('prev_note_hotkey') || '';
+  if (prevNoteHotkey) {
+    try {
+      globalShortcut.register(prevNoteHotkey, () => {
+        if (mainWindow) {
+          if (!windowVisible) {
+            showWindow();
+          }
+          mainWindow.webContents.send('navigate-note', -1);
+        }
+      });
+    } catch (err) {
+      console.error('Failed to register prev note hotkey:', prevNoteHotkey);
+    }
+  }
 }
 
 function applyPreset(preset) {
   settings.setSetting('window_position', preset);
+  // Choosing a preset position clears any custom drag position.
+  settings.setSetting('custom_position', null);
   if (mainWindow) {
+    userDragging = false; // programmatic move
     if (!windowVisible) {
       showWindow();
     } else {
@@ -309,6 +388,8 @@ app.whenReady().then(() => {
 
     let qSettings = settings.getSetting('quick_settings_hotkey') || '';
     let qPin = settings.getSetting('quick_pin_hotkey') || '';
+    let qNext = settings.getSetting('next_note_hotkey') || '';
+    let qPrev = settings.getSetting('prev_note_hotkey') || '';
     const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
     let oldPreset = null;
 
@@ -318,6 +399,12 @@ app.whenReady().then(() => {
     } else if (qPin === hotkey) {
       oldPreset = 'quick_pin';
       settings.setSetting('quick_pin_hotkey', '');
+    } else if (qNext === hotkey) {
+      oldPreset = 'next_note';
+      settings.setSetting('next_note_hotkey', '');
+    } else if (qPrev === hotkey) {
+      oldPreset = 'prev_note';
+      settings.setSetting('prev_note_hotkey', '');
     } else {
       const conflict = Object.entries(presetHotkeys).find(([p, h]) => h === hotkey);
       if (conflict) {
@@ -341,6 +428,8 @@ app.whenReady().then(() => {
   ipcMain.handle('window:setPresetHotkey', (_event, preset, hotkey) => {
     let qSettings = settings.getSetting('quick_settings_hotkey') || '';
     let qPin = settings.getSetting('quick_pin_hotkey') || '';
+    let qNext = settings.getSetting('next_note_hotkey') || '';
+    let qPrev = settings.getSetting('prev_note_hotkey') || '';
     const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
 
     if (!hotkey) {
@@ -348,6 +437,10 @@ app.whenReady().then(() => {
         settings.setSetting('quick_settings_hotkey', '');
       } else if (preset === 'quick_pin') {
         settings.setSetting('quick_pin_hotkey', '');
+      } else if (preset === 'next_note') {
+        settings.setSetting('next_note_hotkey', '');
+      } else if (preset === 'prev_note') {
+        settings.setSetting('prev_note_hotkey', '');
       } else {
         presetHotkeys[preset] = '';
         settings.setSetting('preset_hotkeys', presetHotkeys);
@@ -378,6 +471,14 @@ app.whenReady().then(() => {
       if (preset === 'quick_pin') return { action: 'noop' };
       oldPreset = 'quick_pin';
       settings.setSetting('quick_pin_hotkey', '');
+    } else if (qNext === hotkey) {
+      if (preset === 'next_note') return { action: 'noop' };
+      oldPreset = 'next_note';
+      settings.setSetting('next_note_hotkey', '');
+    } else if (qPrev === hotkey) {
+      if (preset === 'prev_note') return { action: 'noop' };
+      oldPreset = 'prev_note';
+      settings.setSetting('prev_note_hotkey', '');
     } else {
       for (const [p, h] of Object.entries(presetHotkeys)) {
         if (h === hotkey) {
@@ -394,6 +495,10 @@ app.whenReady().then(() => {
       settings.setSetting('quick_settings_hotkey', hotkey);
     } else if (preset === 'quick_pin') {
       settings.setSetting('quick_pin_hotkey', hotkey);
+    } else if (preset === 'next_note') {
+      settings.setSetting('next_note_hotkey', hotkey);
+    } else if (preset === 'prev_note') {
+      settings.setSetting('prev_note_hotkey', hotkey);
     } else {
       presetHotkeys[preset] = hotkey;
       settings.setSetting('preset_hotkeys', presetHotkeys);
@@ -411,6 +516,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('window:reposition', (_event, animate = false) => {
     if (!mainWindow || !windowVisible) return;
+    userDragging = false; // programmatic move
     const bounds = computeWindowBounds();
     mainWindow.setBounds(bounds, animate ? { animate: true } : undefined);
     return bounds;
@@ -425,6 +531,19 @@ app.whenReady().then(() => {
 
   ipcMain.handle('window:show', () => {
     showWindow();
+  });
+
+  // ── Custom window drag (Ctrl+drag) ──
+  // The actual move is handled natively by the OS via a CSS app-region that the
+  // renderer enables only while Ctrl is held (see styles.css / renderer). Native
+  // moves avoid the transparent-window smearing that frame-by-frame setPosition
+  // causes on Windows. This flag just gates which 'moved' events we persist.
+  ipcMain.on('window:setDragActive', (_event, active) => {
+    userDragging = !!active;
+  });
+
+  ipcMain.handle('window:clearCustomPosition', () => {
+    settings.setSetting('custom_position', null);
   });
 
   registerGlobalHotkeys();

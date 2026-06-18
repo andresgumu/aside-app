@@ -40,14 +40,15 @@ function createNote() {
     content: '',
     position: nextPosition,
     tint: null,
+    title: null,
     created_at: ts,
     updated_at: ts,
     deleted_at: null,
   };
 
   db.prepare(
-    `INSERT INTO notes (id, content, position, tint, created_at, updated_at, deleted_at)
-     VALUES (@id, @content, @position, @tint, @created_at, @updated_at, @deleted_at)`
+    `INSERT INTO notes (id, content, position, tint, title, created_at, updated_at, deleted_at)
+     VALUES (@id, @content, @position, @tint, @title, @created_at, @updated_at, @deleted_at)`
   ).run(note);
 
   return { note };
@@ -74,6 +75,19 @@ function updateNoteTint(id, tint) {
       'UPDATE notes SET tint = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL'
     )
     .run(tint, ts, id);
+
+  if (result.changes === 0) return null;
+  return getNoteById(id);
+}
+
+function updateNoteTitle(id, title) {
+  const db = getDb();
+  const ts = now();
+  const result = db
+    .prepare(
+      'UPDATE notes SET title = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL'
+    )
+    .run(title, ts, id);
 
   if (result.changes === 0) return null;
   return getNoteById(id);
@@ -111,6 +125,7 @@ module.exports = {
   createNote,
   updateNoteContent,
   updateNoteTint,
+  updateNoteTitle,
   deleteNote,
   ensureAtLeastOneNote,
 };

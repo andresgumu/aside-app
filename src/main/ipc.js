@@ -23,6 +23,8 @@ function register() {
     notes.updateNoteContent(id, content));
   safeHandle('notes:updateTint', (_event, id, tint) =>
     notes.updateNoteTint(id, tint));
+  safeHandle('notes:updateTitle', (_event, id, title) =>
+    notes.updateNoteTitle(id, title));
   safeHandle('notes:delete', (_event, id) => notes.deleteNote(id));
 
   safeHandle('settings:getAll', () => settings.getAllSettings());
