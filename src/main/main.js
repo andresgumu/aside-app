@@ -180,6 +180,7 @@ function showWindow() {
 
   mainWindow.setOpacity(0);
   mainWindow.setIgnoreMouseEvents(false);
+  if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.setBounds(computeWindowBounds());
   windowVisible = true;
   if (!mainWindow.isVisible()) mainWindow.show();
