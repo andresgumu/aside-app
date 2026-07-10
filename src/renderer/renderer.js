@@ -1547,9 +1547,10 @@ function animateSlide(direction, newHtml, newTint, oldTint, onComplete) {
 
 // ── Toast ────────────────────────────────
 
-function showToast(message, action = null) {
+function showToast(message, action = null, extraClass = null, duration = null) {
   clearTimeout(toastTimer);
   toastEl.innerHTML = '';
+  toastEl.className = '';
   toastEl.appendChild(document.createTextNode(message));
   if (action) {
     const btn = document.createElement('button');
@@ -1560,11 +1561,33 @@ function showToast(message, action = null) {
     };
     toastEl.appendChild(btn);
   }
+  if (extraClass) toastEl.classList.add(extraClass);
   toastEl.classList.add('visible');
-  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), action && action.duration ? action.duration : 2000);
+  const ms = duration || (action && action.duration ? action.duration : 2000);
+  toastTimer = setTimeout(() => { toastEl.className = ''; }, ms);
 }
 
 // ── Pomodoro Timer ───────────────────────
+
+function playTimerRing() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const now = ctx.currentTime;
+  function tone(time, freq) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.2, time);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + 1.2);
+    osc.start(time);
+    osc.stop(time + 1.2);
+  }
+  tone(now, 880);
+  tone(now + 0.2, 1108.73);
+  setTimeout(() => ctx.close(), 2500);
+}
 
 function pulseBorder() {
   window.aside.window.show();
@@ -1643,23 +1666,27 @@ function timerTick() {
     if (timerState.mode === 'study') {
       if (timerState.phase === 'work') {
         pulseBorder();
-        showToast('break started');
+        playTimerRing();
+        showToast('study session ended — break started', null, 'timer-alert', 4000);
         timerState.phase = 'break';
         timerState.total = 5 * 60;
         timerState.remaining = 5 * 60;
         updateTimerUI();
       } else if (timerState.phase === 'break') {
         pulseBorder();
+        playTimerRing();
         stopTimer();
         showToast('break over — start another session?', {
           text: 'Start',
           onClick: () => startTimer('study'),
           duration: 10000
-        });
+        }, 'timer-alert');
       }
     } else if (timerState.mode === 'read') {
       pulseBorder();
+      playTimerRing();
       stopTimer();
+      showToast('reading session complete', null, 'timer-alert', 4000);
     }
   }
 }
