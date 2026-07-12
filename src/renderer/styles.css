@@ -67,7 +67,8 @@
   --secondary: #4A8C2A;
   --secondary-rgb: 74, 140, 42;
   --tertiary: #3D7222;
-  --text-dim: color-mix(in srgb, var(--text) 35%, transparent);
+  /* 35% was too faint against the light background */
+  --text-dim: color-mix(in srgb, var(--text) 55%, transparent);
   --control-hover: color-mix(in srgb, var(--text) 8%, transparent);
   --grid-line: color-mix(in srgb, var(--text) 7%, transparent);
   --dot-color: color-mix(in srgb, var(--text) 8%, transparent);
@@ -903,6 +904,21 @@ body.editor-tint-amber #footer { background-color: var(--tint-amber); }
   left: 57px;
 }
 
+/* Pasted/typed URLs collapse to a small "link" chip; full URL on hover. */
+a.md-link {
+  color: var(--secondary);
+  font-weight: 600;
+  font-size: 0.9em;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  user-select: none;
+}
+
+a.md-link:hover {
+  opacity: 0.75;
+}
+
 code.md-code {
   font-family: 'Courier New', Courier, monospace;
   background: rgba(128, 128, 128, 0.12);
@@ -1302,6 +1318,25 @@ code.md-code {
 
 #toast button:hover {
   background: rgba(255, 255, 255, 0.35);
+}
+
+/* Compact ✓ / ✕ pair for the timer repeat? choice */
+#toast button.toast-yes,
+#toast button.toast-no {
+  min-width: 26px;
+  padding: 3px 6px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+#toast button.toast-yes {
+  margin-left: 10px;
+}
+
+#toast button.toast-no {
+  margin-left: 6px;
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 #toast.timer-alert {
@@ -1834,8 +1869,164 @@ body.light .theme-thumb {
   color: var(--secondary);
 }
 
+/* Invisible but space-reserving so hotkey boxes align in a column whether or
+   not the row has a binding to clear. */
 .hotkey-clear-btn.hidden {
-  display: none;
+  visibility: hidden;
+}
+
+/* ── Timer customization ───────────────── */
+
+.timer-help {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--text-dim);
+  margin-bottom: 12px;
+}
+
+.timer-help code {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--control-hover);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+#timers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: background 150ms ease;
+}
+
+.timer-row:hover {
+  background: var(--control-hover);
+}
+
+.timer-cmd {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.timer-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.timer-mins {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.timer-mins input {
+  width: 44px;
+  background: transparent;
+  border: 1px solid var(--control-hover);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 3px 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  outline: none;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.timer-mins input:hover,
+.timer-mins input:focus {
+  border-color: var(--text-dim);
+  color: var(--text);
+}
+
+.timer-mins input::-webkit-inner-spin-button,
+.timer-mins input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.timer-mins > span {
+  font-size: 10px;
+  color: var(--text-dim);
+}
+
+#timer-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 6px;
+}
+
+#timer-add-row input {
+  background: transparent;
+  border: 1px solid var(--control-hover);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 150ms ease;
+}
+
+#timer-add-row input:focus {
+  border-color: var(--text-dim);
+}
+
+#timer-add-row input::placeholder {
+  color: var(--text-dim);
+  opacity: 0.7;
+}
+
+#new-timer-name {
+  flex: 1;
+  min-width: 0;
+}
+
+#new-timer-mins {
+  width: 52px;
+  text-align: center;
+}
+
+#new-timer-mins::-webkit-inner-spin-button,
+#new-timer-mins::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+#add-timer-btn {
+  background: transparent;
+  border: 1px solid var(--control-hover);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+#add-timer-btn:hover {
+  border-color: var(--secondary);
+  color: var(--secondary);
 }
 
 /* ── Sliders ───────────────────────────── */

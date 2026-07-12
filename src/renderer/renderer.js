@@ -68,6 +68,14 @@ let pendingDeleteId = null;
 let pendingDeleteTimer = null;
 let timerInterval = null;
 let timerState = null;
+// Configurable timers (Timer Customization tab). Built-ins keep their command
+// words and can't be removed, only re-timed; customs are user-added countdowns.
+const DEFAULT_TIMERS = [
+  { cmd: 'study', minutes: 55, breakMinutes: 5, builtin: true },
+  { cmd: 'read', minutes: 30, builtin: true },
+];
+const TIMER_RESERVED_WORDS = ['stop', 'pause', 'resume'];
+let timers = DEFAULT_TIMERS.map((t) => ({ ...t }));
 let swipeAccumulator = 0;
 let lastSwipeTime = 0;
 // Direction requested while a slide is mid-flight; processed when it completes so
@@ -188,6 +196,10 @@ const tintBtn = document.getElementById('tint-btn');
 const tintPicker = document.getElementById('tint-picker');
 const taskbarPadSwitch = document.getElementById('taskbar-pad-switch');
 const startupSwitch = document.getElementById('startup-switch');
+const timersList = document.getElementById('timers-list');
+const newTimerName = document.getElementById('new-timer-name');
+const newTimerMins = document.getElementById('new-timer-mins');
+const addTimerBtn = document.getElementById('add-timer-btn');
 
 // ── Initialisation ───────────────────────
 
@@ -211,6 +223,7 @@ async function init() {
   taskbarPadSwitch.classList.toggle('active', taskbarPadding);
   launchOnStartup = settings.launch_on_startup !== false;
   startupSwitch.classList.toggle('active', launchOnStartup);
+  timers = normalizeTimers(settings.timers);
 
   applyTheme();
   applyFontSize();
@@ -292,6 +305,11 @@ function openSettings() {
   hotkeyBtn.classList.remove('recording');
   recordingPreset = null;
   renderPresetsList();
+  renderTimersList();
+  // In the single-column corner layouts the timer group starts collapsed so the
+  // panel isn't one long scroll; in wide layouts it's a sidebar tab anyway.
+  const timersGroup = document.querySelector('.settings-group[data-category="timers"]');
+  if (timersGroup) timersGroup.classList.toggle('expanded', isLargePosition);
   fontSizeSlider.value = Math.min(Math.max(fontSize, 12), 20);
   fontSizeValue.textContent = fontSizeSlider.value + 'px';
   opacitySlider.value = appOpacity;
@@ -501,21 +519,25 @@ function renderPresetsList() {
       startHotkeyRecording(key);
     };
 
+    // Box and × live in one right-aligned cell; the × is always present but
+    // invisible (space-reserving) on unbound rows, so every hotkey box sits in
+    // the same column right beside its ×.
+    const cell = document.createElement('div');
+    cell.className = 'hotkey-cell';
+    cell.appendChild(hkBtn);
+
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'hotkey-clear-btn' + (presetHotkeys[key] ? '' : ' hidden');
+    clearBtn.textContent = '×';
+    clearBtn.title = 'Remove shortcut';
+    clearBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (presetHotkeys[key]) clearHotkeyBinding(key);
+    };
+    cell.appendChild(clearBtn);
+
     row.appendChild(labelSpan);
-    row.appendChild(hkBtn);
-
-    if (presetHotkeys[key]) {
-      const clearBtn = document.createElement('button');
-      clearBtn.className = 'hotkey-clear-btn';
-      clearBtn.textContent = '×';
-      clearBtn.title = 'Remove shortcut';
-      clearBtn.onclick = (e) => {
-        e.stopPropagation();
-        clearHotkeyBinding(key);
-      };
-      row.appendChild(clearBtn);
-    }
-
+    row.appendChild(cell);
     presetsList.appendChild(row);
   }
 }
@@ -1031,6 +1053,16 @@ function setCursorOffset(target) {
         outLen += len;
         if (len) lastChar = child.textContent[len - 1];
 
+      } else if (child.classList && child.classList.contains('md-link')) {
+        // Atomic like markers, but counts as its full URL in the text layer.
+        const url = child.getAttribute('data-url') || '';
+        if (outLen + url.length >= target) {
+          rangeInfo = { node: child.parentNode, offset: Array.from(child.parentNode.childNodes).indexOf(child) + 1 };
+          return;
+        }
+        outLen += url.length;
+        if (url) lastChar = url[url.length - 1];
+
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
         let prefix = '';
@@ -1223,6 +1255,16 @@ function renderInlineSpans(line) {
         i = end + 1; continue;
       }
     }
+    // Bare URL → compact clickable chip labelled "link" (full URL kept in
+    // data-url for storage/serialization; shown in the hover title)
+    if ((line[i] === 'h' || line[i] === 'H') && /^https?:\/\//i.test(line.slice(i, i + 8))) {
+      const m = line.slice(i).match(/^https?:\/\/[^\s]+/i);
+      if (m) {
+        const urlAttr = esc(m[0]).replace(/"/g, '&quot;');
+        html += `<a class="md-link" data-url="${urlAttr}" title="${urlAttr}" contenteditable="false">link</a>`;
+        i += m[0].length; continue;
+      }
+    }
     // Literal bold and italic tags from database
     const tagMatch = line.slice(i).match(/^(<\/?(?:b|strong|i|em)>)/i);
     if (tagMatch) {
@@ -1266,7 +1308,7 @@ function renderLineFromText(line) {
 
   const bulletMatch = line.match(/^(\s*)-\s+/);
 
-  if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
+  if (isTimerCommandLine(trimmed)) {
     out = `<span class="timer-command">${esc(line)}</span>`;
   } else if (line.startsWith('# ')) {
     divClass = 'line heading-1';
@@ -1346,6 +1388,9 @@ function htmlToContent() {
         out += '\n';
       } else if (child.classList && child.classList.contains('cb')) {
         out += child.classList.contains('checked') ? '[x]' : '[ ]';
+      } else if (child.classList && child.classList.contains('md-link')) {
+        // Link chips display "link" but serialize as their full URL.
+        out += child.getAttribute('data-url') || '';
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
         let prefix = '';
@@ -1407,6 +1452,8 @@ function blockToText(block) {
         // filler <br> on an empty line — contributes no text
       } else if (child.classList && child.classList.contains('cb')) {
         s += child.classList.contains('checked') ? '[x]' : '[ ]';
+      } else if (child.classList && child.classList.contains('md-link')) {
+        s += child.getAttribute('data-url') || '';
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isFmt = /^(B|STRONG|I|EM)$/.test(child.nodeName);
         const emitTag = isFmt && !(child.querySelector && child.querySelector('.md-marker'));
@@ -1769,12 +1816,12 @@ function skipZwspForward() {
   if (!n || n.nodeType !== Node.TEXT_NODE || !editor.contains(n)) return;
   const off = sel.anchorOffset;
   const txt = n.textContent;
-  if (off >= txt.length || txt[off] !== '​') return;
+  if (off >= txt.length || txt[off] !== '\u200B') return;
   if (txt.slice(0, off).replace(/\u200B/g, '') !== '') return;
   const prev = n.previousSibling;
   if (!prev || prev.nodeType !== Node.ELEMENT_NODE || !prev.matches || !prev.matches(FMT_SELECTOR)) return;
   let o = off;
-  while (o < txt.length && txt[o] === '​') o++;
+  while (o < txt.length && txt[o] === '\u200B') o++;
   setCaretAt(n, o);
 }
 
@@ -2065,23 +2112,27 @@ function animateSlide(direction, newHtml, newTint, oldTint, onComplete) {
 
 // ── Toast ────────────────────────────────
 
+// `action` accepts a single {text, onClick, duration?} or an array of them
+// (e.g. the ✓/✕ repeat choice on timer completion).
 function showToast(message, action = null, extraClass = null, duration = null) {
   clearTimeout(toastTimer);
   toastEl.innerHTML = '';
   toastEl.className = '';
   toastEl.appendChild(document.createTextNode(message));
-  if (action) {
+  const actions = Array.isArray(action) ? action : (action ? [action] : []);
+  for (const a of actions) {
     const btn = document.createElement('button');
-    btn.textContent = action.text;
+    btn.textContent = a.text;
+    if (a.className) btn.classList.add(a.className);
     btn.onclick = () => {
       toastEl.classList.remove('visible');
-      action.onClick();
+      if (a.onClick) a.onClick();
     };
     toastEl.appendChild(btn);
   }
   if (extraClass) toastEl.classList.add(extraClass);
   toastEl.classList.add('visible');
-  const ms = duration || (action && action.duration ? action.duration : 2000);
+  const ms = duration || (actions.length && actions[0].duration ? actions[0].duration : 2000);
   toastTimer = setTimeout(() => { toastEl.className = ''; }, ms);
 }
 
@@ -2107,13 +2158,15 @@ function playTimerRing() {
   setTimeout(() => ctx.close(), 2500);
 }
 
+// Summons the window if hidden — a finished timer always surfaces the app so
+// the toast (with its repeat/restart actions) is actually seen.
 function pulseBorder() {
   window.aside.window.show();
-  const appEl = document.getElementById('app');
-  appEl.classList.remove('timer-pulse');
-  void appEl.offsetWidth; // force reflow
-  appEl.classList.add('timer-pulse');
-  setTimeout(() => appEl.classList.remove('timer-pulse'), 1500);
+  const el = document.getElementById('app');
+  el.classList.remove('timer-pulse');
+  void el.offsetWidth; // force reflow
+  el.classList.add('timer-pulse');
+  setTimeout(() => el.classList.remove('timer-pulse'), 1500);
 }
 
 function updateTimerUI() {
@@ -2136,15 +2189,133 @@ function updateTimerUI() {
   timerUi.textContent = `${m}:${s}`;
 }
 
-function startTimer(mode) {
+// A line is a recognized timer command when it's a control word or matches a
+// configured timer. Drives both the green live styling and the Enter handler.
+function isTimerCommandLine(trimmed) {
+  if (trimmed === 'timer stop' || trimmed === 'timer pause' || trimmed === 'timer resume') return true;
+  const m = trimmed.match(/^timer ([a-z0-9]+)$/);
+  return !!m && timers.some((t) => t.cmd === m[1]);
+}
+
+// Merge stored timer config with the defaults: built-ins always exist (durations
+// user-adjustable), stored customs are validated and appended.
+function normalizeTimers(stored) {
+  const out = DEFAULT_TIMERS.map((d) => ({ ...d }));
+  if (!Array.isArray(stored)) return out;
+  for (const t of stored) {
+    if (!t || typeof t.cmd !== 'string') continue;
+    const cmd = t.cmd.toLowerCase();
+    const mins = Math.min(600, Math.max(1, parseInt(t.minutes, 10) || 0));
+    const def = out.find((d) => d.cmd === cmd);
+    if (def) {
+      if (mins) def.minutes = mins;
+      if (def.breakMinutes != null && t.breakMinutes != null) {
+        def.breakMinutes = Math.min(120, Math.max(1, parseInt(t.breakMinutes, 10) || def.breakMinutes));
+      }
+    } else if (/^[a-z0-9]+$/.test(cmd) && !TIMER_RESERVED_WORDS.includes(cmd) && mins) {
+      out.push({ cmd, minutes: mins });
+    }
+  }
+  return out;
+}
+
+function saveTimers() {
+  settingsApi.set('timers', timers);
+}
+
+function makeTimerMinsInput(t, key, suffix) {
+  const wrap = document.createElement('span');
+  wrap.className = 'timer-mins';
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.min = '1';
+  input.max = '600';
+  input.value = t[key];
+  input.title = suffix === 'break' ? 'Break length (minutes)' : 'Duration (minutes)';
+  input.addEventListener('change', () => {
+    const v = Math.min(600, Math.max(1, parseInt(input.value, 10) || t[key]));
+    input.value = v;
+    t[key] = v;
+    saveTimers();
+  });
+  const label = document.createElement('span');
+  label.textContent = suffix;
+  wrap.append(input, label);
+  return wrap;
+}
+
+function renderTimersList() {
+  timersList.innerHTML = '';
+
+  for (const t of timers) {
+    const row = document.createElement('div');
+    row.className = 'timer-row';
+
+    const label = document.createElement('span');
+    label.className = 'timer-cmd';
+    label.textContent = `timer ${t.cmd}`;
+
+    const controls = document.createElement('div');
+    controls.className = 'timer-controls';
+    controls.appendChild(makeTimerMinsInput(t, 'minutes', 'min'));
+    if (t.breakMinutes != null) {
+      controls.appendChild(makeTimerMinsInput(t, 'breakMinutes', 'break'));
+    }
+
+    // Same alignment trick as the preset rows: the × is always in the layout,
+    // invisible on built-ins, so the duration boxes line up in a column.
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'hotkey-clear-btn' + (t.builtin ? ' hidden' : '');
+    clearBtn.textContent = '×';
+    clearBtn.title = 'Remove timer';
+    if (!t.builtin) {
+      clearBtn.onclick = () => {
+        timers = timers.filter((x) => x !== t);
+        saveTimers();
+        renderTimersList();
+        showToast(`removed timer ${t.cmd}`);
+      };
+    }
+
+    row.append(label, controls, clearBtn);
+    timersList.appendChild(row);
+  }
+}
+
+function addCustomTimer() {
+  const name = (newTimerName.value || '').trim().toLowerCase();
+  const mins = parseInt(newTimerMins.value, 10);
+
+  if (!/^[a-z0-9]+$/.test(name)) {
+    showToast('timer name must be one word (letters/numbers)');
+    return;
+  }
+  if (TIMER_RESERVED_WORDS.includes(name) || timers.some((t) => t.cmd === name)) {
+    showToast(`"timer ${name}" already exists`);
+    return;
+  }
+  if (!mins || mins < 1 || mins > 600) {
+    showToast('duration must be 1–600 minutes');
+    return;
+  }
+
+  timers.push({ cmd: name, minutes: mins });
+  saveTimers();
+  renderTimersList();
+  newTimerName.value = '';
+  newTimerMins.value = '';
+  showToast(`added — type "timer ${name}" in a note to start it`);
+}
+
+function startTimer(def) {
   if (timerState && !timerState.paused && timerInterval) return;
   if (timerInterval) clearInterval(timerInterval);
 
-  const totalSecs = mode === 'study' ? 55 * 60 : 30 * 60;
+  const totalSecs = def.minutes * 60;
 
   timerState = {
-    mode,
-    phase: mode === 'study' ? 'work' : 'read',
+    def,
+    phase: 'work',
     total: totalSecs,
     remaining: totalSecs,
     paused: false
@@ -2181,45 +2352,44 @@ function timerTick() {
   updateTimerUI();
 
   if (timerState.remaining <= 0) {
-    if (timerState.mode === 'study') {
-      if (timerState.phase === 'work') {
-        pulseBorder();
-        playTimerRing();
-        showToast('study session ended — break started', null, 'timer-alert', 4000);
-        timerState.phase = 'break';
-        timerState.total = 5 * 60;
-        timerState.remaining = 5 * 60;
-        updateTimerUI();
-      } else if (timerState.phase === 'break') {
-        pulseBorder();
-        playTimerRing();
-        stopTimer();
-        showToast('break over — start another session?', {
-          text: 'Start',
-          onClick: () => startTimer('study'),
-          duration: 10000
-        }, 'timer-alert');
-      }
-    } else if (timerState.mode === 'read') {
-      pulseBorder();
-      playTimerRing();
+    const def = timerState.def;
+    pulseBorder();
+    playTimerRing();
+
+    if (timerState.phase === 'work' && def.breakMinutes) {
+      showToast(`${def.cmd} session ended — break started`, null, 'timer-alert', 4000);
+      timerState.phase = 'break';
+      timerState.total = def.breakMinutes * 60;
+      timerState.remaining = def.breakMinutes * 60;
+      updateTimerUI();
+    } else if (timerState.phase === 'break') {
       stopTimer();
-      showToast('reading session complete', null, 'timer-alert', 4000);
+      showToast('break over — start another session?', {
+        text: 'Start',
+        onClick: () => startTimer(def),
+        duration: 10000
+      }, 'timer-alert');
+    } else {
+      stopTimer();
+      showToast(`${def.cmd} session complete — repeat?`, [
+        { text: '✓', className: 'toast-yes', onClick: () => startTimer(def) },
+        { text: '✕', className: 'toast-no', onClick: () => {} },
+      ], 'timer-alert', 5000);
     }
   }
 }
 
 function handleTimerCommand(cmd) {
-  if (cmd === 'timer study') {
-    if (!timerState) startTimer('study');
-  } else if (cmd === 'timer read') {
-    if (!timerState) startTimer('read');
-  } else if (cmd === 'timer stop') {
+  if (cmd === 'timer stop') {
     stopTimer();
   } else if (cmd === 'timer pause') {
     pauseTimer();
   } else if (cmd === 'timer resume') {
     resumeTimer();
+  } else {
+    const word = cmd.slice('timer '.length);
+    const def = timers.find((t) => t.cmd === word);
+    if (def && !timerState) startTimer(def);
   }
 }
 
@@ -2349,6 +2519,16 @@ function bindEvents() {
     const clearBtn = document.getElementById(`${preset.replace(/_/g, '-')}-clear-btn`);
     if (clearBtn) clearBtn.addEventListener('click', () => clearHotkeyBinding(preset));
   }
+
+  addTimerBtn.addEventListener('click', addCustomTimer);
+  for (const input of [newTimerName, newTimerMins]) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addCustomTimer();
+      }
+    });
+  }
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => runSearch(searchInput.value), 80);
@@ -2369,6 +2549,17 @@ function bindEvents() {
   });
 
   editor.addEventListener('click', handleCheckboxClick);
+
+  // Link chips open in the default browser via the main process — never
+  // navigate the note window itself.
+  editor.addEventListener('click', (e) => {
+    const link = e.target.closest('a.md-link');
+    if (link && editor.contains(link)) {
+      e.preventDefault();
+      const url = link.getAttribute('data-url');
+      if (url) window.aside.window.openExternal(url);
+    }
+  });
 
   editor.addEventListener('input', (e) => {
     if (e.isComposing) {
@@ -2603,13 +2794,12 @@ function bindEvents() {
         return;
       }
 
-      // Get text content of block for pattern matching
-      const blockText = block.textContent;
+      // Get text content of block for pattern matching (zwsp spacers excluded)
+      const blockText = block.textContent.replace(/\u200B/g, '');
 
-      // Timer command check
-      const timerMatch = blockText.trim().match(/^timer (study|read|stop|pause|resume)$/);
-      if (timerMatch) {
-        const cmd = timerMatch[0];
+      // Timer command check — commands come from the configurable timer list
+      const trimmedCmd = blockText.trim();
+      if (isTimerCommandLine(trimmedCmd)) {
         block.innerHTML = '<br>';
         const r = document.createRange();
         r.setStart(block, 0);
@@ -2618,14 +2808,14 @@ function bindEvents() {
         sel.addRange(r);
         ensureCursorVisible();
         debouncedSave();
-        handleTimerCommand(cmd);
+        handleTimerCommand(trimmedCmd);
         return;
       }
 
       // Looks like a timer command but isn't a valid one — give feedback instead
       // of silently treating it as a normal line.
-      if (/^timer\s+\S/.test(blockText.trim())) {
-        showToast('unknown timer command — try: study, read, stop, pause, resume');
+      if (/^timer\s+\S/.test(trimmedCmd)) {
+        showToast(`unknown timer command — try: ${timers.map((t) => t.cmd).join(', ')}, stop, pause, resume`);
       }
 
       // Heading lines: break out of heading, new line is plain

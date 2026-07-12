@@ -28,6 +28,7 @@
         <div class="settings-sidebar">
           <div class="settings-sidebar-item active" data-category="appearance">Appearance</div>
           <div class="settings-sidebar-item" data-category="window">Window & Controls</div>
+          <div class="settings-sidebar-item" data-category="timers">Timer Customization</div>
         </div>
 
         <div id="settings-groups">
@@ -169,6 +170,31 @@
               </div>
               <div id="presets-list">
                 <!-- Populated by renderer.js -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Group 3: Timer Customization -->
+          <div class="settings-group expanded" data-category="timers">
+            <div class="settings-group-header">
+              Timer Customization
+              <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2"
+                fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9"></polyline>
+              </svg>
+            </div>
+            <div class="settings-group-body">
+              <div class="timer-help">
+                Type a command like <code>timer study</code> anywhere in a note and press Enter to start it.
+                <code>timer stop</code> ends it; <code>timer pause</code> and <code>timer resume</code> work too.
+              </div>
+              <div id="timers-list">
+                <!-- Populated by renderer.js -->
+              </div>
+              <div id="timer-add-row">
+                <input id="new-timer-name" type="text" placeholder="new timer name…" maxlength="16" spellcheck="false">
+                <input id="new-timer-mins" type="number" min="1" max="600" placeholder="min">
+                <button id="add-timer-btn">+ Add</button>
               </div>
             </div>
           </div>

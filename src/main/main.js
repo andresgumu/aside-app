@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const database = require('./database');
 const ipc = require('./ipc');
@@ -545,6 +545,13 @@ app.whenReady().then(() => {
 
   ipcMain.handle('window:clearCustomPosition', () => {
     settings.setSetting('custom_position', null);
+  });
+
+  ipcMain.handle('window:openExternal', (_event, url) => {
+    // Only ever hand http(s) URLs to the OS — nothing else can leave the app.
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
+      shell.openExternal(url);
+    }
   });
 
   ipcMain.handle('window:setLaunchOnStartup', (_event, enabled) => {

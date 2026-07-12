@@ -132,11 +132,14 @@
 
 | Command        | Action                                      |
 |----------------|---------------------------------------------|
-| `timer study`  | Start 55-min work session                   |
-| `timer read`   | Start 30-min reading session                |
+| `timer study`  | Start work session (default 55 min + 5 min break) |
+| `timer read`   | Start reading session (default 30 min)     |
+| `timer <name>` | Start a user-defined custom timer           |
 | `timer stop`   | Cancel running timer                        |
 | `timer pause`  | Pause current timer (visual pause state)    |
 | `timer resume` | Resume paused timer                         |
+
+Durations are editable and custom timers are managed in **Settings → Timer Customization**: built-in study/read durations (and the study break length) are adjustable; custom timers are one-word commands with a duration (1–600 min, simple countdown, no break) and can be removed with an ×. Built-ins can't be removed. Config persists in the `timers` settings key; `stop`/`pause`/`resume` are reserved words.
 
 #### Command Behavior
 
@@ -168,7 +171,8 @@
 #### Edge Cases
 
 - Timer persists across note navigation (it's a window-level feature, not per-note)
-- If window is hidden when timer ends, window **reopens** and shows the red border pulse
+- If window is hidden when a timer phase ends, the window **reopens** and shows the red border pulse (a system-notification alternative was tried July 2026 and reverted — it couldn't carry the repeat choice)
+- Non-break timers (read + customs) end with a *"`<cmd>` session complete — repeat?"* toast carrying ✓ / ✕ buttons (5s on screen); ✓ restarts the same timer
 - Notes remain fully editable while any timer is running
 
 #### Border Pulse
@@ -238,6 +242,7 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Headings** — `# ` and `## ` line prefixes convert live to styled headings; Backspace at line start reverts
 - **Bullet levels** — Tab / Shift+Tab indent and outdent bullets across 3 levels
 - **Checklist auto-continue** — Enter on a checklist line starts the next one; Enter on an empty checklist line exits checklist mode
+- **Clickable links** — any pasted/typed `http(s)://` URL renders as a compact "link" chip (full URL in the hover title); clicking opens the default browser via the main process. Note text stores the full URL; the chip is atomic for caret/deletion purposes (July 2026)
 
 ### Window & hotkeys
 - **9 position presets** — 4 corners, center, left/right half, left/right third (spec originally had 4)
@@ -251,6 +256,7 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Opacity slider** — 50–100% window transparency (replaces the on/off translucency toggle)
 - **Background patterns** — dots / lines / grid / none behind the editor
 - **In-app shortcuts** — `Ctrl+Shift+D` delete note, `Ctrl+Shift+L` toggle theme, `Ctrl+Shift+P` toggle pin
+- **Timer Customization settings tab** — concise usage blurb, editable durations for built-in timers, add/remove custom timer commands; collapsed by default in single-column (corner) layouts (July 2026)
 - **Single-instance lock** — a second launch surfaces the existing window
 
 ### Storage
