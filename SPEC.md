@@ -20,7 +20,7 @@
 1. **Global hotkey toggle** — show/hide the note window with a configurable hotkey (default: `Alt+A`)
 2. **Note creation & deletion** — create (`Ctrl+N`), delete (click `×` button), navigate (`Ctrl+←` / `Ctrl+→`)
 3. **Text editing** — plain text input with word wrap and vertical scrolling for long content
-4. **Plain text enforcement** — strip all rich text/markdown formatting on paste; raw characters only
+4. **Plain-text paste + live markdown** — paste strips rich formatting; lightweight markdown renders live as you type: `#` / `##` headings, `-` bullets (3 indent levels via Tab), `**bold**`, `*italic*`, `` `code` ``
 5. **Checklists** — typing `[]` renders an interactive checkbox; click to toggle; stored as `[ ]` / `[x]` in plain text
 6. **Light/dark mode** — toggle via icon button below the close button
 7. **Settings window** — overlay panel for global hotkey binding, light/dark mode, window position, and font size
@@ -31,7 +31,7 @@
 1. **Slide transitions** — 200–300ms carousel animation between notes on navigate
 2. **Translucent background** — toggleable window translucency (85% opacity)
 3. **Pomodoro / timer system** — study and read timer modes with inline commands
-4. **Math, variables & inline code** — auto-evaluating expressions, scoped variables, backtick code styling
+4. **Inline code & marker hiding** — backtick code styling rendered live; markdown markers hidden (see P1 spec 4)
 5. **Two-finger swipe navigation** — Precision Touchpad horizontal swipe to supplement `Ctrl+Arrow`
 6. **Cross-note search** — `Ctrl+F` search bar with results dropdown across all notes
 
@@ -40,6 +40,7 @@
 1. Multi-user scalability (migrate from SQLite to PostgreSQL, auth, cloud sync)
 2. First-launch tutorial/onboarding flow
 3. Drag-to-reorder notes
+4. Math & variable evaluation — auto-evaluating expressions and note-scoped variables (removed from P1 scope July 2026; revisit if useful)
 
 ---
 
@@ -71,7 +72,9 @@
 ### Navigation
 
 - `Ctrl+←` / `Ctrl+→` to move between notes
-- If on an empty note and navigating away (right), the empty note is auto-deleted with a red toast: *"empty note deleted"* (auto-dismiss 2s)
+- Navigating away from an empty note (**either direction**) auto-deletes it with a red toast: *"empty note deleted"* (auto-dismiss 2s)
+  - Only notes that were already empty on arrival are auto-deleted — a note the user cleared during the current visit survives
+  - Titled notes are never auto-deleted
 
 ### Deletion
 
@@ -144,24 +147,23 @@
 
 #### Timer UI
 
-- **6 circles** displayed at the bottom of the note window, next to the position indicator
-- Circle outlines match current theme colors
-- **Filled circles** = time remaining; circles **drain left-to-right** as time elapses
-- Paused state is visually indicated (e.g., circles stop draining, subtle pause icon or opacity change)
+- `mm:ss` countdown at the bottom of the note window, next to the position indicator (separated by a divider)
+- Countdown colors match the current theme
+- Paused state is visually indicated (dimmed countdown)
 
 #### Study Mode (`timer study`)
 
-1. **Work phase:** 55 minutes — circles drain over the duration
-2. **Work ends:** border pulses red subtly, circles refill, toast notification: *"break started"*
-3. **Break phase:** 5 minutes — circles drain again
-4. **Break ends:** border pulses red, toast with button appears: *"break over — start another session?"* (10s on screen)
+1. **Work phase:** 55 minutes — countdown ticks down
+2. **Work ends:** border pulses red subtly, chime plays, toast: *"study session ended — break started"* (4s)
+3. **Break phase:** 5 minutes — countdown restarts
+4. **Break ends:** border pulses red, chime plays, toast with button appears: *"break over — start another session?"* (10s on screen)
 5. Clicking the toast button starts a new 55-min work phase
 6. If toast is dismissed/ignored, timer ends
 
 #### Read Mode (`timer read`)
 
-1. 30 minutes — circles drain over the duration
-2. **Timer ends:** border pulses red. No restart prompt.
+1. 30 minutes — countdown ticks down
+2. **Timer ends:** border pulses red, chime plays, toast: *"reading session complete"*. No restart prompt.
 
 #### Edge Cases
 
@@ -175,47 +177,26 @@
 - **Style:** subtle but noticeable pulse on the window border (2–3 pulses over ~1.5s)
 - Triggers on: work phase end, break end, read timer end
 
-### 4. Math, Variables & Inline Code
+### 4. Inline Code & Live Markdown Markers
 
-#### Auto-Evaluating Math
-
-- Any line containing a standalone math expression auto-evaluates
-- Result appears on a **new line directly below**, pushing existing content down
-- Result line is visually distinct (e.g., dimmed or secondary color) and not editable
-- Supports integers and floating-point (doubles)
-- Standard operators: `+`, `-`, `*`, `/`, `(`, `)`, `%`
-
-**Example:**
-```
-200 + 300
-→ 500
-```
-
-#### Variables
-
-- Any line matching `name = expression` auto-evaluates and stores the variable
-- Variable names: alphanumeric + underscores, must start with a letter
-- Variables can reference other variables **defined earlier in the same note**
-- **Scoped to a single note** — variables do not cross note boundaries
-- When a variable's value changes, all downstream references in the same note re-evaluate
-- Result appears on a new line below the assignment
-
-**Example:**
-```
-rent = 1200
-→ 1200
-groceries = 400
-→ 400
-total = rent + groceries
-→ 1600
-```
+> Math and variable evaluation were removed from this milestone (July 2026) — tried, but not useful enough day-to-day. The idea lives on in P2.
 
 #### Inline Code
 
 - Text wrapped in single backticks (`` `like this` ``) renders with:
   - Monospace font (fallback to system monospace)
-  - Subtle background highlight
+  - Subtle background highlight, bold weight
+- Renders **live while typing** — completing the second backtick formats immediately
+- The backtick markers are **never visible**, even with the caret inside the code span
+- One `→` from inside leaves the span; one `←` from the right enters it (caret never gets stuck in the hidden-marker dead zones)
+- Deleting all of a span's visible content dissolves the span, hidden markers included
 - Purely visual — no execution or evaluation
+
+#### Bold / Italic Marker Hiding
+
+- `**bold**` and `*italic*` render live; the `**` / `*` markers are hidden
+- Markers appear (dimmed) only while the caret is inside the formatted text, as a signal of how it's formatted; they hide again when the caret leaves
+- `Ctrl+B` / `Ctrl+I` also work on selections
 
 ### 5. Two-Finger Swipe Navigation
 
@@ -245,6 +226,38 @@ total = rent + groceries
 
 ---
 
+## Shipped Additions (beyond the original spec)
+
+Features implemented along the way. **Rule: whenever a new feature ships, document it here (or in the relevant section above).**
+
+### Notes
+- **Note titles** — rename via the pencil icon in the table of contents; titled notes show their title next to the relative timestamp and require a **second delete click within 3s** to confirm deletion
+- **Table of contents** — hover the `n / N` position indicator to open a note list overlay (title, relative age, jump-to, rename)
+- **Note tints** — per-note background tint (red/blue/green/purple/amber) via the palette button
+- **Relative timestamps** — "just now", "5m ago", "yesterday", … in the top-right
+- **Headings** — `# ` and `## ` line prefixes convert live to styled headings; Backspace at line start reverts
+- **Bullet levels** — Tab / Shift+Tab indent and outdent bullets across 3 levels
+- **Checklist auto-continue** — Enter on a checklist line starts the next one; Enter on an empty checklist line exits checklist mode
+
+### Window & hotkeys
+- **9 position presets** — 4 corners, center, left/right half, left/right third (spec originally had 4)
+- **Per-preset global hotkeys** — bind a global shortcut to any position preset
+- **Quick action hotkeys** — global shortcuts for Quick Settings, Quick Pin, Next Note, Previous Note
+- **Hotkey clear buttons** — a small × next to bound preset shortcuts removes the binding; the global toggle can never be unbound (always has a key, default `Alt+A`)
+- **Pin** — keeps the window visible on focus loss and fully opaque (`Ctrl+Shift+P` in-app)
+- **Ctrl+drag** — hold Ctrl and drag anywhere to reposition the window; choosing a preset clears the custom position
+- **Taskbar padding toggle** — extra bottom offset above the taskbar
+- **Launch on startup toggle** — registers/unregisters the app to start with Windows (default on)
+- **Opacity slider** — 50–100% window transparency (replaces the on/off translucency toggle)
+- **Background patterns** — dots / lines / grid / none behind the editor
+- **In-app shortcuts** — `Ctrl+Shift+D` delete note, `Ctrl+Shift+L` toggle theme, `Ctrl+Shift+P` toggle pin
+- **Single-instance lock** — a second launch surfaces the existing window
+
+### Storage
+- **Canonical note format is plain text** (markdown-ish). Rows written by older versions as raw editor HTML are migrated to text the first time they're viewed.
+
+---
+
 ## Data Model
 
 ### `notes` table
@@ -252,8 +265,10 @@ total = rent + groceries
 ```sql
 CREATE TABLE notes (
     id          TEXT PRIMARY KEY,   -- UUIDv4
-    content     TEXT NOT NULL DEFAULT '',
+    content     TEXT NOT NULL DEFAULT '',  -- canonical plain text (markdown-ish)
     position    INTEGER NOT NULL,   -- 0 = leftmost (oldest)
+    tint        TEXT,               -- red|blue|green|purple|amber | NULL
+    title       TEXT,               -- optional user title | NULL
     created_at  TEXT NOT NULL,      -- ISO 8601
     updated_at  TEXT NOT NULL,      -- ISO 8601
     deleted_at  TEXT                -- ISO 8601 | NULL (soft delete)
