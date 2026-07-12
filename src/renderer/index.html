@@ -122,23 +122,43 @@
               </div>
               <div class="settings-row">
                 <label>Quick Settings</label>
-                <button class="preset-hotkey-btn" id="quick-settings-hotkey-btn"></button>
+                <div class="hotkey-cell">
+                  <button class="preset-hotkey-btn" id="quick-settings-hotkey-btn"></button>
+                  <button class="hotkey-clear-btn hidden" id="quick-settings-clear-btn" title="Remove shortcut">×</button>
+                </div>
               </div>
               <div class="settings-row">
                 <label>Quick Pin</label>
-                <button class="preset-hotkey-btn" id="quick-pin-hotkey-btn"></button>
+                <div class="hotkey-cell">
+                  <button class="preset-hotkey-btn" id="quick-pin-hotkey-btn"></button>
+                  <button class="hotkey-clear-btn hidden" id="quick-pin-clear-btn" title="Remove shortcut">×</button>
+                </div>
               </div>
               <div class="settings-row">
                 <label>Previous Note</label>
-                <button class="preset-hotkey-btn" id="prev-note-hotkey-btn"></button>
+                <div class="hotkey-cell">
+                  <button class="preset-hotkey-btn" id="prev-note-hotkey-btn"></button>
+                  <button class="hotkey-clear-btn hidden" id="prev-note-clear-btn" title="Remove shortcut">×</button>
+                </div>
               </div>
               <div class="settings-row">
                 <label>Next Note</label>
-                <button class="preset-hotkey-btn" id="next-note-hotkey-btn"></button>
+                <div class="hotkey-cell">
+                  <button class="preset-hotkey-btn" id="next-note-hotkey-btn"></button>
+                  <button class="hotkey-clear-btn hidden" id="next-note-clear-btn" title="Remove shortcut">×</button>
+                </div>
               </div>
               <div class="settings-row">
                 <label>Taskbar Padding</label>
                 <div class="toggle-switch" id="taskbar-pad-switch">
+                  <div class="toggle-track">
+                    <div class="toggle-thumb"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="settings-row">
+                <label>Launch on Startup</label>
+                <div class="toggle-switch" id="startup-switch">
                   <div class="toggle-track">
                     <div class="toggle-thumb"></div>
                   </div>

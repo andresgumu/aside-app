@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('aside', {
     show: () => ipcRenderer.invoke('window:show'),
     setDragActive: (active) => ipcRenderer.send('window:setDragActive', active),
     clearCustomPosition: () => ipcRenderer.invoke('window:clearCustomPosition'),
+    setLaunchOnStartup: (enabled) => ipcRenderer.invoke('window:setLaunchOnStartup', enabled),
     onShown: (callback) => ipcRenderer.on('window-shown', callback),
     onHidden: (callback) => ipcRenderer.on('window-hidden', callback),
     onOpenSettings: (callback) => ipcRenderer.on('open-settings', callback),

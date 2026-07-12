@@ -547,6 +547,16 @@ app.whenReady().then(() => {
     settings.setSetting('custom_position', null);
   });
 
+  ipcMain.handle('window:setLaunchOnStartup', (_event, enabled) => {
+    const on = !!enabled;
+    settings.setSetting('launch_on_startup', on);
+    app.setLoginItemSettings({
+      openAtLogin: on,
+      args: [app.getAppPath()]
+    });
+    return { enabled: on };
+  });
+
   registerGlobalHotkeys();
   createWindow();
 });
