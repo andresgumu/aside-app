@@ -49,6 +49,7 @@ let nextNoteHotkey = '';
 let prevNoteHotkey = '';
 let pinned = false;
 let taskbarPadding = true;
+let launchOnStartup = true;
 let appOpacity = 85;
 let backgroundPattern = 'dots';
 let settingsOpen = false;
@@ -143,8 +144,27 @@ function setSimplePresetHotkey(preset, val) {
 
 function refreshSimplePresetButtons() {
   for (const preset of Object.keys(SIMPLE_PRESETS)) {
-    simplePresetBtn(preset).textContent = getSimplePresetHotkey(preset) || '–';
+    const bound = getSimplePresetHotkey(preset);
+    simplePresetBtn(preset).textContent = bound || '–';
+    const clearBtn = document.getElementById(`${preset.replace(/_/g, '-')}-clear-btn`);
+    if (clearBtn) clearBtn.classList.toggle('hidden', !bound);
   }
+}
+
+// Remove a preset shortcut binding entirely (the × button next to a bound key).
+// The global toggle hotkey deliberately has no clear button — it must always
+// remain bound so the app can't be locked out.
+async function clearHotkeyBinding(preset) {
+  const result = await window.aside.window.setPresetHotkey(preset, '');
+  if (result.action === 'error') {
+    showToast(result.message || 'failed to clear shortcut');
+    return;
+  }
+  if (SIMPLE_PRESETS[preset]) setSimplePresetHotkey(preset, '');
+  else presetHotkeys[preset] = '';
+  refreshSimplePresetButtons();
+  renderPresetsList();
+  showToast(`Cleared ${presetLabelFor(preset)} shortcut`);
 }
 
 // Human label for any preset key (window-position or simple), for toast messages.
@@ -167,6 +187,7 @@ const patternSwitch = document.getElementById('pattern-switch');
 const tintBtn = document.getElementById('tint-btn');
 const tintPicker = document.getElementById('tint-picker');
 const taskbarPadSwitch = document.getElementById('taskbar-pad-switch');
+const startupSwitch = document.getElementById('startup-switch');
 
 // ── Initialisation ───────────────────────
 
@@ -188,6 +209,8 @@ async function init() {
   backgroundPattern = settings.background_pattern || 'dots';
   taskbarPadding = settings.taskbar_padding !== false;
   taskbarPadSwitch.classList.toggle('active', taskbarPadding);
+  launchOnStartup = settings.launch_on_startup !== false;
+  startupSwitch.classList.toggle('active', launchOnStartup);
 
   applyTheme();
   applyFontSize();
@@ -480,6 +503,19 @@ function renderPresetsList() {
 
     row.appendChild(labelSpan);
     row.appendChild(hkBtn);
+
+    if (presetHotkeys[key]) {
+      const clearBtn = document.createElement('button');
+      clearBtn.className = 'hotkey-clear-btn';
+      clearBtn.textContent = '×';
+      clearBtn.title = 'Remove shortcut';
+      clearBtn.onclick = (e) => {
+        e.stopPropagation();
+        clearHotkeyBinding(key);
+      };
+      row.appendChild(clearBtn);
+    }
+
     presetsList.appendChild(row);
   }
 }
@@ -731,13 +767,17 @@ function render() {
     return;
   }
   const note = notes[currentIndex];
-  if (note.content && note.content.includes('<div class="line"')) {
+  if (!contentIsLegacyHtml(note.content) && note.content && note.content.includes('div class=')) {
+    note.content = repairEscapedLegacy(note.content);
+  }
+  if (contentIsLegacyHtml(note.content)) {
+    // Row written by an older version that stored raw editor HTML. Load it once,
+    // convert to canonical text, persist, then re-render from the canonical form.
     editor.innerHTML = note.content;
-  } else {
-    editor.innerHTML = contentToHtml(note.content);
-    note.content = editor.innerHTML;
+    note.content = htmlToContent();
     notesApi.updateContent(note.id, note.content);
   }
+  editor.innerHTML = contentToHtml(note.content);
   renderNoteTimestamp(note);
   updateIndicator(currentIndex);
   applyTint(note.tint || null);
@@ -898,7 +938,7 @@ function jumpToNote(targetIndex) {
 
   const direction = targetIndex > currentIndex ? 1 : -1;
   const newNote = notes[targetIndex];
-  const newHtml = contentToHtml(newNote.content);
+  const newHtml = contentToDisplayHtml(newNote.content);
   const oldTint = current.tint || null;
   const newTint = newNote.tint || null;
 
@@ -980,11 +1020,25 @@ function setCursorOffset(target) {
         outLen += len;
         lastChar = ']';
 
+      } else if (child.classList && child.classList.contains('md-marker')) {
+        // Markers are atomic (contenteditable=false): a target inside one lands
+        // just after it, so the caret never enters the non-editable span.
+        const len = child.textContent.length;
+        if (outLen + len > target) {
+          rangeInfo = { node: child.parentNode, offset: Array.from(child.parentNode.childNodes).indexOf(child) + 1 };
+          return;
+        }
+        outLen += len;
+        if (len) lastChar = child.textContent[len - 1];
+
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
         let prefix = '';
         if (child.classList.contains('heading-1')) prefix = '# ';
         else if (child.classList.contains('heading-2')) prefix = '## ';
+        else if (child.classList.contains('bullet-1')) prefix = '- ';
+        else if (child.classList.contains('bullet-2')) prefix = '  - ';
+        else if (child.classList.contains('bullet-3')) prefix = '    - ';
 
         if (prefix) {
           if (outLen + prefix.length >= target) {
@@ -1163,7 +1217,9 @@ function renderInlineSpans(line) {
       const end = line.indexOf('`', i + 1);
       if (end !== -1) {
         const inner = esc(line.slice(i + 1, end));
-        html += `<code class="md-code"><span class="md-marker">\`</span>${inner}<span class="md-marker">\`</span></code>`;
+        // Empty pair gets a zero-width space between the markers so the caret has
+        // an editable position inside the (always-hidden) backticks.
+        html += `<code class="md-code"><span class="md-marker" contenteditable="false">\`</span>${inner || '\u200B'}<span class="md-marker" contenteditable="false">\`</span></code>`;
         i = end + 1; continue;
       }
     }
@@ -1180,7 +1236,7 @@ function renderInlineSpans(line) {
       if (end !== -1 && end > i + 2) {
         const mkEsc = esc(mk);
         const inner = esc(line.slice(i + 2, end));
-        html += `<strong><span class="md-marker">${mkEsc}</span>${inner}<span class="md-marker">${mkEsc}</span></strong>`;
+        html += `<strong><span class="md-marker" contenteditable="false">${mkEsc}</span>${inner}<span class="md-marker" contenteditable="false">${mkEsc}</span></strong>`;
         i = end + 2; continue;
       }
     }
@@ -1190,7 +1246,7 @@ function renderInlineSpans(line) {
       const end = line.indexOf(mk, i + 1);
       if (end !== -1 && end > i + 1 && line[i + 1] !== ' ' && line[end - 1] !== ' ') {
         const inner = esc(line.slice(i + 1, end));
-        html += `<em><span class="md-marker">${esc(mk)}</span>${inner}<span class="md-marker">${esc(mk)}</span></em>`;
+        html += `<em><span class="md-marker" contenteditable="false">${esc(mk)}</span>${inner}<span class="md-marker" contenteditable="false">${esc(mk)}</span></em>`;
         i = end + 1; continue;
       }
     }
@@ -1200,39 +1256,82 @@ function renderInlineSpans(line) {
   return html;
 }
 
+// Render one line of canonical text to its display form. Shared by the full-note
+// renderer (contentToHtml) and the live per-line normalizer so a line always looks
+// the same whether it was just typed or loaded from the database.
+function renderLineFromText(line) {
+  let out = '';
+  const trimmed = line.trim();
+  let divClass = 'line';
+
+  const bulletMatch = line.match(/^(\s*)-\s+/);
+
+  if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
+    out = `<span class="timer-command">${esc(line)}</span>`;
+  } else if (line.startsWith('# ')) {
+    divClass = 'line heading-1';
+    out = renderInlineSpans(line.slice(2));
+  } else if (line.startsWith('## ')) {
+    divClass = 'line heading-2';
+    out = renderInlineSpans(line.slice(3));
+  } else if (bulletMatch) {
+    const spaces = bulletMatch[1].length;
+    let level = 1;
+    if (spaces >= 4) level = 3;
+    else if (spaces >= 2) level = 2;
+
+    divClass = `line bullet bullet-${level}`;
+    const prefix = bulletMatch[0];
+    out = renderInlineSpans(line.slice(prefix.length));
+  } else {
+    out = renderInlineSpans(line);
+  }
+
+  if (!out) out = '<br>';
+  // Lines that start/end with a formatted element get a zero-width landing spot so
+  // the caret can sit outside the element on the same line (otherwise → at the end
+  // of a trailing code span jumps to the next line).
+  if (/^<(strong|em|b|i|code)\b/.test(out)) out = '\u200B' + out;
+  if (/<\/(strong|em|b|i|code)>$/.test(out)) out += '\u200B';
+  return { className: divClass, html: out };
+}
+
 function contentToHtml(text) {
   if (!text) return '<div class="line"><br></div>';
   return text.split('\n').map(line => {
-    let out = '';
-    const trimmed = line.trim();
-    let divClass = 'line';
-
-    const bulletMatch = line.match(/^(\s*)-\s+/);
-
-    if (trimmed.match(/^timer (study|read|stop|pause|resume)$/)) {
-      out = `<span class="timer-command">${esc(line)}</span>`;
-    } else if (line.startsWith('# ')) {
-      divClass = 'line heading-1';
-      out = renderInlineSpans(line.slice(2));
-    } else if (line.startsWith('## ')) {
-      divClass = 'line heading-2';
-      out = renderInlineSpans(line.slice(3));
-    } else if (bulletMatch) {
-      const spaces = bulletMatch[1].length;
-      let level = 1;
-      if (spaces >= 4) level = 3;
-      else if (spaces >= 2) level = 2;
-      
-      divClass = `line bullet bullet-${level}`;
-      const prefix = bulletMatch[0];
-      out = renderInlineSpans(line.slice(prefix.length));
-    } else {
-      out = renderInlineSpans(line);
-    }
-
-    if (!out) out = '<br>';
-    return `<div class="${divClass}">${out}</div>`;
+    const { className, html } = renderLineFromText(line);
+    return `<div class="${className}">${html}</div>`;
   }).join('');
+}
+
+// Notes are stored as canonical text, but rows written by older versions hold raw
+// editor HTML. Render either correctly; render() migrates legacy rows on view.
+function contentIsLegacyHtml(content) {
+  // No trailing quote after "line": legacy rows whose lines all carry extra
+  // classes (e.g. <div class="line heading-1">) must match too — missing them
+  // was how heading-only notes got HTML-escaped into visible markup.
+  return !!content && content.includes('<div class="line');
+}
+
+function contentToDisplayHtml(content) {
+  return contentIsLegacyHtml(content) ? content : contentToHtml(content);
+}
+
+// Rows corrupted by the old save loop hold entity-escaped editor HTML
+// ("&lt;div class=&quot;line…"), one escape level deeper per view. Peel escape
+// levels until real line markup appears; return the input untouched if it never
+// does (it was genuine text after all).
+function repairEscapedLegacy(content) {
+  let s = content;
+  for (let guard = 0; guard < 10 && !contentIsLegacyHtml(s); guard++) {
+    if (!/&(amp|lt|gt|quot);/.test(s)) break;
+    s = s
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&');
+  }
+  return contentIsLegacyHtml(s) ? s : content;
 }
 
 function htmlToContent() {
@@ -1283,6 +1382,422 @@ function htmlToContent() {
     out = out.slice(0, -1);
   }
   return out;
+}
+
+// ── Live inline markdown ─────────────────
+
+// Serialize a single line block back to canonical text (the inverse of
+// renderLineFromText): class-based prefixes plus inline content, with checkbox
+// spans as [ ]/[x] and marker-span text kept verbatim.
+function blockToText(block) {
+  let prefix = '';
+  const cl = block.classList;
+  if (cl.contains('heading-1')) prefix = '# ';
+  else if (cl.contains('heading-2')) prefix = '## ';
+  else if (cl.contains('bullet-1')) prefix = '- ';
+  else if (cl.contains('bullet-2')) prefix = '  - ';
+  else if (cl.contains('bullet-3')) prefix = '    - ';
+
+  let s = '';
+  (function walk(node) {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        s += child.textContent.replace(/\u200B/g, '');
+      } else if (child.nodeName === 'BR') {
+        // filler <br> on an empty line — contributes no text
+      } else if (child.classList && child.classList.contains('cb')) {
+        s += child.classList.contains('checked') ? '[x]' : '[ ]';
+      } else if (child.nodeType === Node.ELEMENT_NODE) {
+        const isFmt = /^(B|STRONG|I|EM)$/.test(child.nodeName);
+        const emitTag = isFmt && !(child.querySelector && child.querySelector('.md-marker'));
+        if (emitTag) s += `<${child.nodeName.toLowerCase()}>`;
+        walk(child);
+        if (emitTag) s += `</${child.nodeName.toLowerCase()}>`;
+      }
+    }
+  })(block);
+  return prefix + s;
+}
+
+// Compare a block's current DOM against its canonical rendering, ignoring
+// presentation-only noise: zero-width spacers, &nbsp; encoding differences, and
+// the transient caret-in marker-reveal class.
+function lineNeedsRender(block, className, html) {
+  const canon = (s) => s
+    .replace(/\u200B/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/ class="caret-in"/g, '');
+  return block.className !== className || canon(block.innerHTML) !== canon(html);
+}
+
+function normalizeBlock(block) {
+  const { className, html } = renderLineFromText(blockToText(block));
+  if (!lineNeedsRender(block, className, html)) return false;
+  block.className = className;
+  block.innerHTML = html;
+  return true;
+}
+
+// Re-render the line under the caret if its text now parses differently (a marker
+// pair was completed or broken, a timer command matched, …), keeping the caret in
+// place. Runs on every input but bails on a cheap string compare when idle.
+function normalizeCurrentLine() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return;
+  let block = sel.anchorNode;
+  if (!block) return;
+  if (block.nodeType === Node.TEXT_NODE) block = block.parentElement;
+  if (!block || block === editor || !editor.contains(block)) return;
+  while (block.parentElement && block.parentElement !== editor) {
+    block = block.parentElement;
+  }
+  if (block === editor || block.nodeType !== Node.ELEMENT_NODE) return;
+
+  const { className, html } = renderLineFromText(blockToText(block));
+  if (!lineNeedsRender(block, className, html)) return;
+
+  const offset = getCursorOffset();
+  block.className = className;
+  block.innerHTML = html;
+  setCursorOffset(offset);
+}
+
+// Normalize every line (multi-line paste lands formatted immediately).
+function normalizeAllLines() {
+  const offset = getCursorOffset();
+  let changed = false;
+  for (const child of Array.from(editor.children)) {
+    if (normalizeBlock(child)) changed = true;
+  }
+  if (changed) setCursorOffset(offset);
+}
+
+// Reveal ** / * markers only while the caret sits inside the bold/italic element.
+// Inline code markers are never revealed (the backticks stay hidden).
+let caretFmtEl = null;
+function updateCaretFormatReveal() {
+  const sel = window.getSelection();
+  let fmt = null;
+  if (sel.rangeCount && sel.isCollapsed) {
+    let n = sel.anchorNode;
+    if (n && n.nodeType === Node.TEXT_NODE) n = n.parentElement;
+    if (n && n !== editor && editor.contains(n)) {
+      fmt = n.closest('strong, b, em, i');
+      if (fmt && !editor.contains(fmt)) fmt = null;
+    }
+  }
+  if (fmt === caretFmtEl) return;
+  if (caretFmtEl) caretFmtEl.classList.remove('caret-in');
+  if (fmt) fmt.classList.add('caret-in');
+  caretFmtEl = fmt;
+}
+
+// ── Caret & formatting boundaries ────────
+// Hidden markers (contenteditable=false, display:none) and zero-width landing
+// spots create caret positions that look identical on screen. Chromium's native
+// caret movement steps through them one node at a time (invisible "dead"
+// keypresses — CDP-verified) and native backspace can swallow a hidden marker
+// span whole. The code below makes arrows and backspace treat a formatted span
+// as one coherent region: one Left enters it at the end of its content, one
+// Right leaves it entirely, and backspace never eats a marker.
+
+const FMT_SELECTOR = 'strong, b, em, i, code.md-code';
+let lastCaretPos = null;
+
+function setCaretAt(node, offset) {
+  const sel = window.getSelection();
+  const range = document.createRange();
+  range.setStart(node, offset);
+  range.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function textNodeAfter(parent, refNode) {
+  const nxt = refNode ? refNode.nextSibling : parent.firstChild;
+  if (!nxt || nxt.nodeType !== Node.TEXT_NODE) {
+    const t = document.createTextNode('\u200B');
+    parent.insertBefore(t, refNode ? refNode.nextSibling : parent.firstChild);
+    return t;
+  }
+  return nxt;
+}
+
+function textNodeBefore(parent, refNode) {
+  const prev = refNode ? refNode.previousSibling : parent.lastChild;
+  if (!prev || prev.nodeType !== Node.TEXT_NODE) {
+    const t = document.createTextNode('\u200B');
+    parent.insertBefore(t, refNode);
+    return t;
+  }
+  return prev;
+}
+
+// Visible text of a formatted element: everything except marker spans and zwsp.
+function fmtVisibleText(fmt) {
+  let txt = '';
+  (function walk(node) {
+    for (const c of node.childNodes) {
+      if (c.nodeType === Node.TEXT_NODE) txt += c.textContent;
+      else if (c.nodeType === Node.ELEMENT_NODE && !(c.classList && c.classList.contains('md-marker'))) walk(c);
+    }
+  })(fmt);
+  return txt.replace(/\u200B/g, '');
+}
+
+function fmtMarkers(fmt) {
+  return fmt.querySelectorAll(':scope > .md-marker');
+}
+
+// Editable position at the end of the content area (just before the closing marker).
+function contentEndPosition(fmt) {
+  const markers = fmtMarkers(fmt);
+  const closing = markers.length ? markers[markers.length - 1] : null;
+  const t = textNodeBefore(fmt, closing);
+  return { node: t, offset: t.textContent.length };
+}
+
+// Editable position at the start of the content area (just after the opening marker).
+function contentStartPosition(fmt) {
+  const markers = fmtMarkers(fmt);
+  const opening = markers.length ? markers[0] : null;
+  const t = textNodeAfter(fmt, opening);
+  return { node: t, offset: 0 };
+}
+
+// Land the caret outside the element, past any invisible zwsp run, so the next
+// keypress acts on real content instead of stepping through invisible characters.
+function placeCaretOutsideAfter(fmt) {
+  let node = fmt.nextSibling;
+  if (!node || node.nodeType !== Node.TEXT_NODE) {
+    node = document.createTextNode('\u200B');
+    fmt.parentNode.insertBefore(node, fmt.nextSibling);
+  }
+  let off = 0;
+  while (off < node.textContent.length && node.textContent[off] === '\u200B') off++;
+  setCaretAt(node, off);
+}
+
+function placeCaretOutsideBefore(fmt) {
+  let node = fmt.previousSibling;
+  if (!node || node.nodeType !== Node.TEXT_NODE) {
+    node = document.createTextNode('\u200B');
+    fmt.parentNode.insertBefore(node, fmt);
+  }
+  let off = node.textContent.length;
+  while (off > 0 && node.textContent[off - 1] === '\u200B') off--;
+  setCaretAt(node, off);
+}
+
+function onlyInvisibleOrMarkers(frag) {
+  let ok = true;
+  (function walk(node) {
+    for (const c of node.childNodes) {
+      if (!ok) return;
+      if (c.nodeType === Node.TEXT_NODE) {
+        if (c.textContent.replace(/\u200B/g, '') !== '') ok = false;
+      } else if (c.nodeType === Node.ELEMENT_NODE) {
+        if (!(c.classList && c.classList.contains('md-marker'))) ok = false;
+      }
+    }
+  })(frag);
+  return ok;
+}
+
+// True when only markers/zwsp separate the caret from the element edge on `dir`'s
+// side — i.e. the caret sits at the boundary of the visible content.
+function caretAtFmtEdge(fmt, container, offset, dir) {
+  const range = document.createRange();
+  try {
+    if (dir > 0) {
+      range.setStart(container, offset);
+      range.setEnd(fmt, fmt.childNodes.length);
+    } else {
+      range.setStart(fmt, 0);
+      range.setEnd(container, offset);
+    }
+  } catch {
+    return false;
+  }
+  return onlyInvisibleOrMarkers(range.cloneContents());
+}
+
+// From a caret outside any formatted element, find a formatted sibling in `dir`
+// separated only by invisible text — the target for boundary-crossing keys.
+function scanForFmt(container, offset, dir) {
+  let sib;
+  if (container.nodeType === Node.TEXT_NODE) {
+    const txt = container.textContent;
+    const side = dir < 0 ? txt.slice(0, offset) : txt.slice(offset);
+    if (side.replace(/\u200B/g, '') !== '') return null;
+    sib = dir < 0 ? container.previousSibling : container.nextSibling;
+  } else if (container.nodeType === Node.ELEMENT_NODE) {
+    sib = dir < 0
+      ? (offset > 0 ? container.childNodes[offset - 1] : null)
+      : (offset < container.childNodes.length ? container.childNodes[offset] : null);
+  } else {
+    return null;
+  }
+  while (sib) {
+    if (sib.nodeType === Node.TEXT_NODE) {
+      if (sib.textContent.replace(/\u200B/g, '') !== '') return null;
+    } else if (sib.nodeType === Node.ELEMENT_NODE) {
+      if (sib.matches && sib.matches(FMT_SELECTOR)) return sib;
+      return null;
+    }
+    sib = dir < 0 ? sib.previousSibling : sib.nextSibling;
+  }
+  return null;
+}
+
+// Remove a formatted element entirely (markers included), keeping the caret sane.
+function dissolveFmt(el) {
+  const sel = window.getSelection();
+  const parent = el.parentNode;
+  if (!parent) return;
+  const hadCaret = sel.rangeCount && el.contains(sel.anchorNode);
+  const idx = Array.prototype.indexOf.call(parent.childNodes, el);
+  if (el === caretFmtEl) caretFmtEl = null;
+  el.remove();
+  if (hadCaret) {
+    const range = document.createRange();
+    range.setStart(parent, Math.min(idx, parent.childNodes.length));
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  parent.normalize();
+}
+
+// Replace a formatted element with its plain visible text (backspace at the
+// content start "deletes the formatting").
+function unwrapFmt(fmt) {
+  const text = fmtVisibleText(fmt);
+  const parent = fmt.parentNode;
+  if (!parent) return;
+  const tn = document.createTextNode(text || '\u200B');
+  if (fmt === caretFmtEl) caretFmtEl = null;
+  parent.replaceChild(tn, fmt);
+  setCaretAt(tn, 0);
+  parent.normalize();
+}
+
+// Delete the last visible character inside the element; dissolve it if that
+// empties the content. Used when backspace fires just outside / in the right
+// dead zone, where native deletion would eat the hidden closing marker instead.
+function deleteLastVisibleChar(fmt) {
+  const walker = document.createTreeWalker(fmt, NodeFilter.SHOW_TEXT, {
+    acceptNode: (t) => (t.parentElement && t.parentElement.closest('.md-marker'))
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT
+  });
+  let last = null;
+  let n;
+  while ((n = walker.nextNode())) {
+    if (n.textContent.replace(/\u200B/g, '') !== '') last = n;
+  }
+  if (!last) {
+    dissolveFmt(fmt);
+    return;
+  }
+  const txt = last.textContent;
+  let i = txt.length - 1;
+  while (i >= 0 && txt[i] === '\u200B') i--;
+  last.textContent = txt.slice(0, i) + txt.slice(i + 1);
+  if (fmtVisibleText(fmt) === '') dissolveFmt(fmt);
+}
+
+// Click landings inside the invisible dead zones (before the opening / after the
+// closing marker) get snapped to a real position. Arrow keys are intercepted in
+// keydown before they ever land here.
+function fixCaretDeadZone() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return;
+  const n = sel.anchorNode;
+  if (!n) return;
+  const el = n.nodeType === Node.TEXT_NODE ? n.parentElement : n;
+  if (!el || !editor.contains(el)) return;
+  const fmt = el.closest ? el.closest(FMT_SELECTOR) : null;
+  if (!fmt || !editor.contains(fmt)) return;
+
+  const r = sel.getRangeAt(0);
+  const pastEnd = caretAtFmtEdge(fmt, r.startContainer, r.startOffset, 1);
+  const beforeStart = caretAtFmtEdge(fmt, r.startContainer, r.startOffset, -1);
+  // Both true → element is empty (that's fine, e.g. a fresh `` pair); both false
+  // → caret is inside real content. Neither is a dead zone.
+  if (pastEnd === beforeStart) return;
+  // A caret at the edge of a non-empty text node is a legitimate content
+  // position, not a dead zone next to a hidden span.
+  const cont = r.startContainer;
+  if (cont.nodeType === Node.TEXT_NODE && cont.textContent.replace(/\u200B/g, '') !== '') return;
+
+  let movingLeft = false;
+  if (lastCaretPos && lastCaretPos.node && lastCaretPos.node.isConnected) {
+    try {
+      const cur = document.createRange();
+      cur.setStart(r.startContainer, r.startOffset);
+      cur.collapse(true);
+      movingLeft = cur.comparePoint(lastCaretPos.node, lastCaretPos.offset) === 1;
+    } catch { /* different roots — treat as rightward */ }
+  }
+
+  if (pastEnd) {
+    if (movingLeft) {
+      const p = contentEndPosition(fmt);
+      setCaretAt(p.node, p.offset);
+    } else {
+      placeCaretOutsideAfter(fmt);
+    }
+  } else {
+    if (movingLeft) {
+      placeCaretOutsideBefore(fmt);
+    } else {
+      const p = contentStartPosition(fmt);
+      setCaretAt(p.node, p.offset);
+    }
+  }
+}
+
+// When the caret lands right after a formatted span but before its invisible
+// landing zwsp, nudge it past the run — otherwise the next → is a dead keypress.
+// Only applies directly after a formatted sibling so ordinary line starts (where
+// stripped zwsp may linger in merged text) keep their leftmost position reachable.
+function skipZwspForward() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return;
+  const n = sel.anchorNode;
+  if (!n || n.nodeType !== Node.TEXT_NODE || !editor.contains(n)) return;
+  const off = sel.anchorOffset;
+  const txt = n.textContent;
+  if (off >= txt.length || txt[off] !== '​') return;
+  if (txt.slice(0, off).replace(/\u200B/g, '') !== '') return;
+  const prev = n.previousSibling;
+  if (!prev || prev.nodeType !== Node.ELEMENT_NODE || !prev.matches || !prev.matches(FMT_SELECTOR)) return;
+  let o = off;
+  while (o < txt.length && txt[o] === '​') o++;
+  setCaretAt(n, o);
+}
+
+function handleSelectionChange() {
+  fixCaretDeadZone();
+  skipZwspForward();
+  updateCaretFormatReveal();
+  const sel = window.getSelection();
+  if (sel.rangeCount && sel.isCollapsed && editor.contains(sel.anchorNode)) {
+    lastCaretPos = { node: sel.anchorNode, offset: sel.anchorOffset };
+  }
+}
+
+// Deleting the visible content of a bold/italic/code span leaves an empty shell
+// whose hidden markers the selection never covered — dissolve it so `**` / `` ` ``
+// don't survive a highlight-and-delete. Runs only on deletion inputs so a freshly
+// typed empty pair (waiting for the user to arrow in) is left alone.
+function cleanupEmptyFormats() {
+  for (const el of Array.from(editor.querySelectorAll(FMT_SELECTOR))) {
+    if (!el.isConnected) continue;
+    if (fmtVisibleText(el) !== '') continue;
+    dissolveFmt(el);
+  }
 }
 
 // ── Checkbox handling ────────────────────
@@ -1355,7 +1870,10 @@ function handleCheckboxClick(e) {
 function saveCurrentNote() {
   if (!notes.length) return;
   const note = notes[currentIndex];
-  const content = editor.innerHTML;
+  // Canonical storage format is text (same as navigation saves) — never raw
+  // editor HTML, so transient DOM state (caret-reveal classes, browser quirks)
+  // can't leak into the database.
+  const content = htmlToContent();
   note.content = content;
   notesApi.updateContent(note.id, content);
 }
@@ -1464,7 +1982,7 @@ async function navigate(direction) {
   }
 
   const newNote = notes[newIndex];
-  const newHtml = contentToHtml(newNote.content);
+  const newHtml = contentToDisplayHtml(newNote.content);
   const oldTint = current.tint || null;
   const newTint = newNote.tint || null;
 
@@ -1820,6 +2338,17 @@ function bindEvents() {
     settingsApi.set('taskbar_padding', taskbarPadding);
     window.aside.window.reposition(true);
   });
+
+  startupSwitch.addEventListener('click', () => {
+    launchOnStartup = !launchOnStartup;
+    startupSwitch.classList.toggle('active', launchOnStartup);
+    window.aside.window.setLaunchOnStartup(launchOnStartup);
+  });
+
+  for (const preset of Object.keys(SIMPLE_PRESETS)) {
+    const clearBtn = document.getElementById(`${preset.replace(/_/g, '-')}-clear-btn`);
+    if (clearBtn) clearBtn.addEventListener('click', () => clearHotkeyBinding(preset));
+  }
   searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => runSearch(searchInput.value), 80);
@@ -1841,13 +2370,24 @@ function bindEvents() {
 
   editor.addEventListener('click', handleCheckboxClick);
 
-  editor.addEventListener('input', () => {
+  editor.addEventListener('input', (e) => {
+    if (e.isComposing) {
+      debouncedSave();
+      return;
+    }
+    if (e.inputType && e.inputType.startsWith('delete')) {
+      cleanupEmptyFormats();
+    }
     rescueStrayCaretText();
     handleLineFormatting();
     handleCheckboxTyping();
+    normalizeCurrentLine();
     debouncedSave();
     ensureCursorVisible();
   });
+
+  // Marker reveal + caret dead-zone snapping as the caret moves around.
+  document.addEventListener('selectionchange', handleSelectionChange);
 
   // On focus loss, flush state and close overlays. Visibility is controlled solely
   // by the main process via 'window-shown' / 'window-hidden' IPC — the renderer
@@ -1915,6 +2455,47 @@ function bindEvents() {
       // Allow default tab behavior otherwise
     }
 
+    // Arrow keys across formatting boundaries: native movement steps through the
+    // invisible markers/zwsp one node at a time (dead keypresses). One ← from the
+    // right enters the span at its content end; one → from inside leaves it fully.
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      const sel = window.getSelection();
+      if (sel.rangeCount && sel.isCollapsed) {
+        const r = sel.getRangeAt(0);
+        const host = r.startContainer.nodeType === Node.TEXT_NODE ? r.startContainer.parentElement : r.startContainer;
+        if (host && editor.contains(host)) {
+          const dir = e.key === 'ArrowRight' ? 1 : -1;
+          const fmt = host.closest ? host.closest(FMT_SELECTOR) : null;
+          if (fmt && editor.contains(fmt)) {
+            if (caretAtFmtEdge(fmt, r.startContainer, r.startOffset, dir)) {
+              e.preventDefault();
+              if (dir > 0) placeCaretOutsideAfter(fmt);
+              else placeCaretOutsideBefore(fmt);
+              return;
+            }
+          } else if (!fmt) {
+            const target = scanForFmt(r.startContainer, r.startOffset, dir);
+            if (target) {
+              if (dir < 0) {
+                e.preventDefault();
+                const p = contentEndPosition(target);
+                setCaretAt(p.node, p.offset);
+                return;
+              }
+              // → only needs interception for spans with no visible content
+              // (native movement skips an empty span entirely).
+              if (fmtVisibleText(target) === '') {
+                e.preventDefault();
+                const p = contentStartPosition(target);
+                setCaretAt(p.node, p.offset);
+                return;
+              }
+            }
+          }
+        }
+      }
+    }
+
     if (e.key === 'Backspace') {
       const sel = window.getSelection();
       if (!sel.isCollapsed) return;
@@ -1959,6 +2540,39 @@ function bindEvents() {
         if (nodeBefore && nodeBefore.nodeType === Node.ELEMENT_NODE && nodeBefore.classList.contains('cb')) {
           e.preventDefault();
           nodeBefore.remove();
+          debouncedSave();
+          return;
+        }
+      }
+
+      // Formatted spans: never let native backspace swallow a hidden marker.
+      const bsHost = container.nodeType === Node.TEXT_NODE ? container.parentElement : container;
+      const bsFmt = bsHost && bsHost.closest ? bsHost.closest(FMT_SELECTOR) : null;
+      if (bsFmt && editor.contains(bsFmt)) {
+        if (caretAtFmtEdge(bsFmt, container, offset, -1)) {
+          // At the start of the content \u2014 backspace removes the formatting itself.
+          e.preventDefault();
+          unwrapFmt(bsFmt);
+          debouncedSave();
+          return;
+        }
+        if (caretAtFmtEdge(bsFmt, container, offset, 1)) {
+          // Right dead zone (past the closing marker) \u2014 delete the last visible
+          // character instead of the marker span.
+          e.preventDefault();
+          deleteLastVisibleChar(bsFmt);
+          if (bsFmt.isConnected) {
+            const p = contentEndPosition(bsFmt);
+            setCaretAt(p.node, p.offset);
+          }
+          debouncedSave();
+          return;
+        }
+      } else if (!bsFmt && editor.contains(bsHost || container)) {
+        const target = scanForFmt(container, offset, -1);
+        if (target) {
+          e.preventDefault();
+          deleteLastVisibleChar(target);
           debouncedSave();
           return;
         }
@@ -2069,7 +2683,7 @@ function bindEvents() {
           const newDiv = document.createElement('div');
           newDiv.className = 'line';
           newDiv.appendChild(createCheckboxSpan(false));
-          const spacer = document.createTextNode('​');
+          const spacer = document.createTextNode('\u200B');
           newDiv.appendChild(spacer);
           if (extracted.textContent.replace(/[​]/g, '').length > 0) {
             newDiv.appendChild(extracted);
@@ -2180,6 +2794,11 @@ function bindEvents() {
     e.preventDefault();
     const text = e.clipboardData.getData('text/plain');
     document.execCommand('insertText', false, text);
+    // insertText only triggers per-caret-line normalization; format the rest of a
+    // multi-line paste too.
+    normalizeAllLines();
+    debouncedSave();
+    ensureCursorVisible();
   });
 
   document.addEventListener('keydown', (e) => {

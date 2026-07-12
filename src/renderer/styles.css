@@ -799,8 +799,17 @@ body.editor-tint-amber #footer { background-color: var(--tint-amber); }
 
 /* ── Markdown inline styles ────────────── */
 
+/* Markers stay hidden; bold/italic reveal theirs while the caret is inside the
+   formatted element (.caret-in, managed on selectionchange). Inline-code backticks
+   are never revealed. */
 .md-marker {
+  display: none;
   opacity: 0.4;
+  user-select: none;
+}
+
+.caret-in > .md-marker {
+  display: inline;
 }
 
 [data-theme="dark"] #editor i,
@@ -900,6 +909,7 @@ code.md-code {
   border-radius: var(--r-sm);
   padding: 1px 5px;
   font-size: 0.85em;
+  font-weight: 700;
   color: var(--code-color);
 }
 
@@ -1798,6 +1808,34 @@ body.light .theme-thumb {
   border-color: var(--tertiary);
   color: var(--tertiary);
   font-style: italic;
+}
+
+/* Minimal × to remove a bound preset shortcut; absent on unbound rows. */
+.hotkey-cell {
+  display: flex;
+  align-items: center;
+}
+
+.hotkey-clear-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1;
+  padding: 3px 5px;
+  margin-left: 3px;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 150ms ease;
+}
+
+.hotkey-clear-btn:hover {
+  color: var(--secondary);
+}
+
+.hotkey-clear-btn.hidden {
+  display: none;
 }
 
 /* ── Sliders ───────────────────────────── */
