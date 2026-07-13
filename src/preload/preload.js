@@ -13,6 +13,9 @@ contextBridge.exposeInMainWorld('aside', {
       ipcRenderer.invoke('notes:updateTitle', id, title),
     delete: (id) => ipcRenderer.invoke('notes:delete', id),
   },
+  app: {
+    getVersion: () => ipcRenderer.invoke('app:getVersion'),
+  },
   settings: {
     getAll: () => ipcRenderer.invoke('settings:getAll'),
     get: (key) => ipcRenderer.invoke('settings:get', key),

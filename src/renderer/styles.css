@@ -1404,6 +1404,14 @@ code.md-code {
   letter-spacing: 0.3px;
 }
 
+#settings-version {
+  margin-top: 20px;
+  font-size: 11px;
+  color: var(--text-dim);
+  letter-spacing: 0.3px;
+  user-select: none;
+}
+
 /* ── Settings Groups ────────────────────── */
 
 #settings-groups {
@@ -1538,6 +1546,12 @@ code.md-code {
 .two-col #settings-groups::-webkit-scrollbar,
 .two-col .settings-sidebar::-webkit-scrollbar {
   display: none;
+}
+
+.two-col #settings-version {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  padding: 10px 20px 14px 0;
 }
 
 .two-col .settings-group {

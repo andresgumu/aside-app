@@ -247,6 +247,11 @@ async function init() {
     currentIndex = notes.length - 1;
   }
 
+  window.aside.app.getVersion().then((v) => {
+    const el = document.getElementById('settings-version');
+    if (el && typeof v === 'string') el.textContent = `Aside v${v}`;
+  });
+
   render();
   focusEditor();
   bindEvents();

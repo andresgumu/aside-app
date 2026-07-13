@@ -1,4 +1,4 @@
-const { ipcMain } = require('electron');
+const { app, ipcMain } = require('electron');
 const notes = require('./notes');
 const settings = require('./settings');
 
@@ -26,6 +26,8 @@ function register() {
   safeHandle('notes:updateTitle', (_event, id, title) =>
     notes.updateNoteTitle(id, title));
   safeHandle('notes:delete', (_event, id) => notes.deleteNote(id));
+
+  safeHandle('app:getVersion', () => app.getVersion());
 
   safeHandle('settings:getAll', () => settings.getAllSettings());
   safeHandle('settings:get', (_event, key) => settings.getSetting(key));

@@ -258,6 +258,7 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **In-app shortcuts** — `Ctrl+Shift+D` delete note, `Ctrl+Shift+L` toggle theme, `Ctrl+Shift+P` toggle pin
 - **Timer Customization settings tab** — concise usage blurb, editable durations for built-in timers, add/remove custom timer commands; collapsed by default in single-column (corner) layouts (July 2026)
 - **Single-instance lock** — a second launch surfaces the existing window
+- **App version in settings** — "Aside vX.Y.Z" shown at the bottom of the settings panel, read from package.json via `app.getVersion()` over IPC (July 2026)
 
 ### Storage
 - **Canonical note format is plain text** (markdown-ish). Rows written by older versions as raw editor HTML are migrated to text the first time they're viewed.
