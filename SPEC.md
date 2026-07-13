@@ -262,6 +262,9 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 ### Storage
 - **Canonical note format is plain text** (markdown-ish). Rows written by older versions as raw editor HTML are migrated to text the first time they're viewed.
 
+### Website
+- **Landing page** — static Astro site in `site/` (independent of the app: own package.json, deploys anywhere static files are served; see `site/README.md`). Ports the Claude Design "Aside Landing" mockup: animated hero (Alt+A keycaps, ghost notes, live pomodoro countdown), six feature sections with scroll-driven dark/light theme switching, CTA, shortcut-grid footer. Draft `/privacy` and `/terms` pages (marked for review). Download buttons and the Tally bug-report link are placeholders wired to constants in `site/src/consts.js` (July 2026)
+
 ---
 
 ## Data Model
