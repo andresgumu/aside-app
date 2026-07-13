@@ -243,6 +243,10 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Bullet levels** — Tab / Shift+Tab indent and outdent bullets across 3 levels
 - **Checklist auto-continue** — Enter on a checklist line starts the next one; Enter on an empty checklist line exits checklist mode
 - **Clickable links** — any pasted/typed `http(s)://` URL renders as a compact "link" chip (full URL in the hover title); clicking opens the default browser via the main process. Note text stores the full URL; the chip is atomic for caret/deletion purposes (July 2026)
+- **Strikethrough** — `~~text~~` with caret-aware hidden markers, same machinery as bold/italic; legacy `<s>`/`<del>` tags tolerated (July 2026)
+- **Numbered lists** — `1. ` + space starts a list; the number renders as a green atomic marker with hanging indent, Enter auto-continues with the next number (Enter on an empty numbered line exits), backspace after the number strips it. No auto-renumbering on reorder (July 2026)
+- **Empty marker pairs render** — typing `` `` ``, `****`, or `~~~~` renders the empty formatted area with the caret placed inside it, so "type markers, then fill in" works; ArrowRight exits past the closing marker (July 2026)
+- **Word count** — live count bottom-left in the footer; Window & Controls toggle (`show_word_count`, default on) (July 2026)
 
 ### Window & hotkeys
 - **9 position presets** — 4 corners, center, left/right half, left/right third (spec originally had 4)

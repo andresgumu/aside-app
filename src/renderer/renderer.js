@@ -64,6 +64,7 @@ let appOpacity = 85;
 let backgroundPattern = 'dots';
 let settingsOpen = false;
 let cheatsheetOpen = false;
+let showWordCount = true;
 let recordingHotkey = false;
 let recordingPreset = null; // null if global, else the preset name
 let animating = false;
@@ -215,6 +216,8 @@ const newTimerMins = document.getElementById('new-timer-mins');
 const addTimerBtn = document.getElementById('add-timer-btn');
 const exportNotesBtn = document.getElementById('export-notes-btn');
 const deletedList = document.getElementById('deleted-list');
+const wordCountEl = document.getElementById('word-count');
+const wordCountSwitch = document.getElementById('word-count-switch');
 const cheatsheetBtn = document.getElementById('cheatsheet-btn');
 const cheatsheetOverlay = document.getElementById('cheatsheet-overlay');
 const cheatsheetBody = document.getElementById('cheatsheet-body');
@@ -241,6 +244,9 @@ async function init() {
   taskbarPadSwitch.classList.toggle('active', taskbarPadding);
   launchOnStartup = settings.launch_on_startup !== false;
   startupSwitch.classList.toggle('active', launchOnStartup);
+  showWordCount = settings.show_word_count !== false;
+  wordCountSwitch.classList.toggle('active', showWordCount);
+  applyWordCountVisibility();
   timers = normalizeTimers(settings.timers);
 
   applyTheme();
@@ -402,8 +408,10 @@ function buildCheatSheet() {
     ['Markdown', [
       ['Heading / subheading', '# / ##'],
       ['Bullet', '- + space'],
+      ['Numbered list', '1. + space'],
       ['Checklist', '[] + space'],
       ['Bold / italic', '**text** / *text*'],
+      ['Strikethrough', '~~text~~'],
       ['Inline code', '`text`'],
     ]],
   ];
@@ -911,10 +919,24 @@ function render() {
   updateIndicator(currentIndex);
   applyTint(note.tint || null);
   currentNoteEmptyOnArrival = !editor.textContent.trim();
+  updateWordCount();
 }
 
 function updateIndicator(index) {
   indicator.textContent = `${index + 1} / ${notes.length}`;
+}
+
+// ── Word count ───────────────────────────
+
+function updateWordCount() {
+  if (!showWordCount) return;
+  const words = (editor.textContent.replace(/​/g, ' ').trim().match(/\S+/g) || []).length;
+  wordCountEl.textContent = `${words} word${words === 1 ? '' : 's'}`;
+}
+
+function applyWordCountVisibility() {
+  wordCountEl.classList.toggle('hidden', !showWordCount);
+  if (showWordCount) updateWordCount();
 }
 
 // Render the top-right label: the note's title (if any) followed by relative time.
@@ -1149,6 +1171,15 @@ function setCursorOffset(target) {
         outLen += len;
         lastChar = ']';
 
+      } else if (child.classList && child.classList.contains('ol-num')) {
+        const len = child.textContent.length + 1; // "3." plus the canonical space
+        if (outLen + len >= target) {
+          rangeInfo = { node: child.parentNode, offset: Array.from(child.parentNode.childNodes).indexOf(child) + 1 };
+          return;
+        }
+        outLen += len;
+        lastChar = ' ';
+
       } else if (child.classList && child.classList.contains('md-marker')) {
         // Markers are atomic (contenteditable=false): a target inside one lands
         // just after it, so the caret never enters the non-editable span.
@@ -1373,19 +1404,29 @@ function renderInlineSpans(line) {
       }
     }
     // Literal bold and italic tags from database
-    const tagMatch = line.slice(i).match(/^(<\/?(?:b|strong|i|em)>)/i);
+    const tagMatch = line.slice(i).match(/^(<\/?(?:b|strong|i|em|s|del)>)/i);
     if (tagMatch) {
       html += tagMatch[1];
       i += tagMatch[1].length; continue;
     }
-    // Bold ** or __
+    // Strikethrough ~~ (an empty ~~~~ pair renders with a zwsp landing spot,
+    // matching inline code's behavior, so "type markers then fill in" works)
+    if (line[i] === '~' && line[i + 1] === '~') {
+      const end = line.indexOf('~~', i + 2);
+      if (end !== -1 && end >= i + 2) {
+        const inner = esc(line.slice(i + 2, end));
+        html += `<s><span class="md-marker" contenteditable="false">~~</span>${inner || '​'}<span class="md-marker" contenteditable="false">~~</span></s>`;
+        i = end + 2; continue;
+      }
+    }
+    // Bold ** or __ (empty pairs render like code/strike above)
     if ((line[i] === '*' && line[i + 1] === '*') || (line[i] === '_' && line[i + 1] === '_')) {
       const mk = line.slice(i, i + 2);
       const end = line.indexOf(mk, i + 2);
-      if (end !== -1 && end > i + 2) {
+      if (end !== -1 && end >= i + 2) {
         const mkEsc = esc(mk);
         const inner = esc(line.slice(i + 2, end));
-        html += `<strong><span class="md-marker" contenteditable="false">${mkEsc}</span>${inner}<span class="md-marker" contenteditable="false">${mkEsc}</span></strong>`;
+        html += `<strong><span class="md-marker" contenteditable="false">${mkEsc}</span>${inner || '​'}<span class="md-marker" contenteditable="false">${mkEsc}</span></strong>`;
         i = end + 2; continue;
       }
     }
@@ -1414,6 +1455,7 @@ function renderLineFromText(line) {
   let divClass = 'line';
 
   const bulletMatch = line.match(/^(\s*)-\s+/);
+  const olMatch = line.match(/^(\d{1,3})\.\s+/);
 
   if (isTimerCommandLine(trimmed)) {
     out = `<span class="timer-command">${esc(line)}</span>`;
@@ -1432,6 +1474,12 @@ function renderLineFromText(line) {
     divClass = `line bullet bullet-${level}`;
     const prefix = bulletMatch[0];
     out = renderInlineSpans(line.slice(prefix.length));
+  } else if (olMatch) {
+    // Numbered list: the "N." renders as an atomic marker span (like checkbox
+    // boxes) followed by a zwsp landing spot for the caret.
+    divClass = 'line olist';
+    out = `<span class="ol-num" contenteditable="false">${olMatch[1]}.</span>​`
+      + renderInlineSpans(line.slice(olMatch[0].length));
   } else {
     out = renderInlineSpans(line);
   }
@@ -1440,8 +1488,8 @@ function renderLineFromText(line) {
   // Lines that start/end with a formatted element get a zero-width landing spot so
   // the caret can sit outside the element on the same line (otherwise → at the end
   // of a trailing code span jumps to the next line).
-  if (/^<(strong|em|b|i|code)\b/.test(out)) out = '\u200B' + out;
-  if (/<\/(strong|em|b|i|code)>$/.test(out)) out += '\u200B';
+  if (/^<(strong|em|b|i|code|s|del)\b/.test(out)) out = '\u200B' + out;
+  if (/<\/(strong|em|b|i|code|s|del)>$/.test(out)) out += '\u200B';
   return { className: divClass, html: out };
 }
 
@@ -1495,6 +1543,8 @@ function htmlToContent() {
         out += '\n';
       } else if (child.classList && child.classList.contains('cb')) {
         out += child.classList.contains('checked') ? '[x]' : '[ ]';
+      } else if (child.classList && child.classList.contains('ol-num')) {
+        out += child.textContent + ' '; // "3." + the canonical space
       } else if (child.classList && child.classList.contains('md-link')) {
         // Link chips display "link" but serialize as their full URL.
         out += child.getAttribute('data-url') || '';
@@ -1514,7 +1564,7 @@ function htmlToContent() {
         // Emitting the tag too would double up and accumulate nested tags on every
         // round-trip. Only emit a literal tag for a bare element that has no markers
         // (legacy content authored with raw <b>/<strong> tags).
-        const isFmt = /^(B|STRONG|I|EM)$/.test(child.nodeName);
+        const isFmt = /^(B|STRONG|I|EM|S|DEL)$/.test(child.nodeName);
         const emitTag = isFmt && !(child.querySelector && child.querySelector('.md-marker'));
         if (emitTag) out += `<${child.nodeName.toLowerCase()}>`;
 
@@ -1559,10 +1609,12 @@ function blockToText(block) {
         // filler <br> on an empty line — contributes no text
       } else if (child.classList && child.classList.contains('cb')) {
         s += child.classList.contains('checked') ? '[x]' : '[ ]';
+      } else if (child.classList && child.classList.contains('ol-num')) {
+        s += child.textContent + ' ';
       } else if (child.classList && child.classList.contains('md-link')) {
         s += child.getAttribute('data-url') || '';
       } else if (child.nodeType === Node.ELEMENT_NODE) {
-        const isFmt = /^(B|STRONG|I|EM)$/.test(child.nodeName);
+        const isFmt = /^(B|STRONG|I|EM|S|DEL)$/.test(child.nodeName);
         const emitTag = isFmt && !(child.querySelector && child.querySelector('.md-marker'));
         if (emitTag) s += `<${child.nodeName.toLowerCase()}>`;
         walk(child);
@@ -1614,6 +1666,29 @@ function normalizeCurrentLine() {
   block.className = className;
   block.innerHTML = html;
   setCursorOffset(offset);
+
+  // A caret that landed just past an empty formatted pair (a fresh ``, ****,
+  // or ~~~~) belongs inside it — that's where the user is about to type.
+  const sel2 = window.getSelection();
+  if (sel2.rangeCount) {
+    const r2 = sel2.getRangeAt(0);
+    let prevEl = null;
+    if (r2.startContainer.nodeType === Node.TEXT_NODE) {
+      if (r2.startContainer.textContent.slice(0, r2.startOffset).replace(/​/g, '') === '') {
+        prevEl = r2.startContainer.previousSibling;
+      }
+    } else if (r2.startOffset > 0) {
+      prevEl = r2.startContainer.childNodes[r2.startOffset - 1];
+    }
+    if (prevEl && prevEl.nodeType === Node.ELEMENT_NODE && prevEl.matches
+        && prevEl.matches(FMT_SELECTOR) && fmtVisibleText(prevEl) === '') {
+      // End position (after the inner zwsp): typing at offset 0 — before the
+      // zwsp, adjacent to a display:none marker — makes Chromium insert the
+      // character outside the element.
+      const p = contentEndPosition(prevEl);
+      setCaretAt(p.node, p.offset);
+    }
+  }
 }
 
 // Normalize every line (multi-line paste lands formatted immediately).
@@ -1636,7 +1711,7 @@ function updateCaretFormatReveal() {
     let n = sel.anchorNode;
     if (n && n.nodeType === Node.TEXT_NODE) n = n.parentElement;
     if (n && n !== editor && editor.contains(n)) {
-      fmt = n.closest('strong, b, em, i');
+      fmt = n.closest('strong, b, em, i, s, del');
       if (fmt && !editor.contains(fmt)) fmt = null;
     }
   }
@@ -1655,7 +1730,7 @@ function updateCaretFormatReveal() {
 // as one coherent region: one Left enters it at the end of its content, one
 // Right leaves it entirely, and backspace never eats a marker.
 
-const FMT_SELECTOR = 'strong, b, em, i, code.md-code';
+const FMT_SELECTOR = 'strong, b, em, i, s, del, code.md-code';
 let lastCaretPos = null;
 
 function setCaretAt(node, offset) {
@@ -1960,6 +2035,14 @@ function createCheckboxSpan(checked) {
   const span = document.createElement('span');
   span.className = checked ? 'cb checked' : 'cb';
   span.contentEditable = 'false';
+  return span;
+}
+
+function createOlNumSpan(n) {
+  const span = document.createElement('span');
+  span.className = 'ol-num';
+  span.contentEditable = 'false';
+  span.textContent = `${n}.`;
   return span;
 }
 
@@ -2693,6 +2776,13 @@ function bindEvents() {
     window.aside.window.setLaunchOnStartup(launchOnStartup);
   });
 
+  wordCountSwitch.addEventListener('click', () => {
+    showWordCount = !showWordCount;
+    wordCountSwitch.classList.toggle('active', showWordCount);
+    settingsApi.set('show_word_count', showWordCount);
+    applyWordCountVisibility();
+  });
+
   for (const preset of Object.keys(SIMPLE_PRESETS)) {
     const clearBtn = document.getElementById(`${preset.replace(/_/g, '-')}-clear-btn`);
     if (clearBtn) clearBtn.addEventListener('click', () => clearHotkeyBinding(preset));
@@ -2759,6 +2849,7 @@ function bindEvents() {
     handleLineFormatting();
     handleCheckboxTyping();
     normalizeCurrentLine();
+    updateWordCount();
     debouncedSave();
     ensureCursorVisible();
   });
@@ -2902,9 +2993,12 @@ function bindEvents() {
         const textBefore = container.textContent.substring(0, offset);
         if (/^[\u200B]*$/.test(textBefore)) {
           let prev = container.previousSibling;
-          if (prev && prev.nodeType === Node.ELEMENT_NODE && prev.classList.contains('cb')) {
+          if (prev && prev.nodeType === Node.ELEMENT_NODE &&
+              (prev.classList.contains('cb') || prev.classList.contains('ol-num'))) {
             e.preventDefault();
+            const host = prev.closest('.line');
             prev.remove();
+            if (host && host.classList.contains('olist')) host.className = 'line';
             debouncedSave();
             return;
           }
@@ -2914,9 +3008,12 @@ function bindEvents() {
         if (nodeBefore && nodeBefore.nodeType === Node.TEXT_NODE && /^[\u200B]*$/.test(nodeBefore.textContent)) {
           nodeBefore = nodeBefore.previousSibling;
         }
-        if (nodeBefore && nodeBefore.nodeType === Node.ELEMENT_NODE && nodeBefore.classList.contains('cb')) {
+        if (nodeBefore && nodeBefore.nodeType === Node.ELEMENT_NODE &&
+            (nodeBefore.classList.contains('cb') || nodeBefore.classList.contains('ol-num'))) {
           e.preventDefault();
+          const host = nodeBefore.closest('.line');
           nodeBefore.remove();
+          if (host && host.classList.contains('olist')) host.className = 'line';
           debouncedSave();
           return;
         }
@@ -3109,6 +3206,49 @@ function bindEvents() {
 
           const newRange = document.createRange();
           newRange.setStart(newDiv, 0);
+          newRange.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(newRange);
+        }
+        ensureCursorVisible();
+        debouncedSave();
+        return;
+      }
+
+      // Numbered-list auto-continue: Enter keeps counting; Enter on an empty
+      // numbered line ("3." with no text) exits the list.
+      if (block.classList.contains('olist')) {
+        const numSpan = block.querySelector(':scope > .ol-num');
+        const curNum = parseInt(numSpan ? numSpan.textContent : '0', 10) || 0;
+        const restText = blockText.replace(/^\d{1,3}\./, '').trim();
+        if (!restText) {
+          block.innerHTML = '<br>';
+          block.className = 'line';
+          const r = document.createRange();
+          r.setStart(block, 0);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        } else {
+          const range = sel.getRangeAt(0);
+          const afterRange = document.createRange();
+          afterRange.setStart(range.endContainer, range.endOffset);
+          afterRange.setEnd(block, block.childNodes.length);
+          const extracted = afterRange.extractContents();
+
+          const newDiv = document.createElement('div');
+          newDiv.className = 'line olist';
+          newDiv.appendChild(createOlNumSpan(Math.min(curNum + 1, 999)));
+          const spacer = document.createTextNode('​');
+          newDiv.appendChild(spacer);
+          if (extracted.textContent.replace(/[​]/g, '').length > 0) {
+            newDiv.appendChild(extracted);
+          }
+
+          block.after(newDiv);
+
+          const newRange = document.createRange();
+          newRange.setStart(spacer, spacer.length);
           newRange.collapse(true);
           sel.removeAllRanges();
           sel.addRange(newRange);

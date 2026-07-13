@@ -18,7 +18,8 @@ press Alt+A anywhere to summon or dismiss this window. when it vanishes, your cu
 - type a dash and a space to start a bullet
   - Tab indents, Shift+Tab outdents
 [ ] type [] for a checklist — click the box to tick it
-- wrap words in double asterisks for **bold**, single for *italic*, backticks for \`code\`
+- wrap words in double asterisks for **bold**, single for *italic*, two tildes for ~~strikethrough~~, backticks for \`code\`
+- type a number and a period — like 1. — to start a numbered list that counts along with you
 - start a line with # or ## for headings
 
 ## timers
@@ -44,8 +45,8 @@ when you're done here, delete this note and dump your first real thought.`;
 // Give brand-new installs the welcome note instead of an empty one; existing
 // installs get it appended once (newest slot), never re-created after that.
 function seedWelcomeNote() {
-  if (settings.getSetting('welcome_seeded_v3')) return;
-  settings.setSetting('welcome_seeded_v3', true);
+  if (settings.getSetting('welcome_seeded_v4')) return;
+  settings.setSetting('welcome_seeded_v4', true);
 
   // Pre-release installs may hold an untouched v1 welcome note — retire it so
   // the reseed below doesn't leave two of them.
