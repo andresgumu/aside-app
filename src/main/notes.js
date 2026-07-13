@@ -28,6 +28,7 @@ type \`timer study\` on its own line and press Enter — a focus timer starts in
 - hold Ctrl and drag to move the window anywhere; settings has presets for corners, halves, and thirds, each bindable to its own hotkey
 - Alt+O opens settings — theme, font size, transparency, background patterns
 - the pin (bottom-right menu) keeps the window on top and fully opaque
+- forgot a shortcut? the keyboard button in that same bottom-right menu opens a cheat sheet of every command, and it stays in sync with your custom keybinds and timers
 
 ## your notes, your machine
 everything you write is stored locally on this computer — no cloud, no account, no sync, no questions asked. settings → Data exports every note as plain markdown files whenever you want them.
@@ -43,8 +44,8 @@ when you're done here, delete this note and dump your first real thought.`;
 // Give brand-new installs the welcome note instead of an empty one; existing
 // installs get it appended once (newest slot), never re-created after that.
 function seedWelcomeNote() {
-  if (settings.getSetting('welcome_seeded_v2')) return;
-  settings.setSetting('welcome_seeded_v2', true);
+  if (settings.getSetting('welcome_seeded_v3')) return;
+  settings.setSetting('welcome_seeded_v3', true);
 
   // Pre-release installs may hold an untouched v1 welcome note — retire it so
   // the reseed below doesn't leave two of them.

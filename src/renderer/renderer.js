@@ -28,6 +28,16 @@ const ICON_PALETTE = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none
   <circle class="dot-3" cx="11.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
 </svg>`;
 
+const ICON_KEYBOARD = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
+  stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+  <rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/>
+  <circle cx="4.2" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <circle cx="6.8" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <circle cx="9.4" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <circle cx="12" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <path d="M4.5 10.2h7"/>
+</svg>`;
+
 const ICON_PENCIL = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
   <path d="M11.5 2.5l2 2L6 12l-2.5.5L4 10z"/>
@@ -53,6 +63,7 @@ let launchOnStartup = true;
 let appOpacity = 85;
 let backgroundPattern = 'dots';
 let settingsOpen = false;
+let cheatsheetOpen = false;
 let recordingHotkey = false;
 let recordingPreset = null; // null if global, else the preset name
 let animating = false;
@@ -204,6 +215,9 @@ const newTimerMins = document.getElementById('new-timer-mins');
 const addTimerBtn = document.getElementById('add-timer-btn');
 const exportNotesBtn = document.getElementById('export-notes-btn');
 const deletedList = document.getElementById('deleted-list');
+const cheatsheetBtn = document.getElementById('cheatsheet-btn');
+const cheatsheetOverlay = document.getElementById('cheatsheet-overlay');
+const cheatsheetBody = document.getElementById('cheatsheet-body');
 
 // ── Initialisation ───────────────────────
 
@@ -240,6 +254,7 @@ async function init() {
   pinBtn.innerHTML = ICON_PIN;
   controlsTrigger.innerHTML = ICON_MENU;
   if (tintBtn) tintBtn.innerHTML = ICON_PALETTE;
+  if (cheatsheetBtn) cheatsheetBtn.innerHTML = ICON_KEYBOARD;
 
   notes = await notesApi.getAll();
 
@@ -351,6 +366,83 @@ function closeSettings() {
   }
   settingsOverlay.classList.remove('visible');
   applyWindowOpacity(); // settings closed → restore the notes-view opacity
+  focusEditor();
+}
+
+// ── Shortcut cheat sheet ─────────────────
+// Built fresh on every open so rebound hotkeys and custom timers are always current.
+
+function buildCheatSheet() {
+  const global = [['Summon / dismiss', hotkey]];
+  if (quickSettingsHotkey) global.push(['Quick settings', quickSettingsHotkey]);
+  if (quickPinHotkey) global.push(['Quick pin', quickPinHotkey]);
+  if (prevNoteHotkey) global.push(['Previous note', prevNoteHotkey]);
+  if (nextNoteHotkey) global.push(['Next note', nextNoteHotkey]);
+  for (const [preset, hk] of Object.entries(presetHotkeys)) {
+    if (hk) global.push([PRESET_LABELS[preset] || preset, hk]);
+  }
+
+  const timerRows = timers.map((t) => [
+    `${t.minutes} min${t.breakMinutes ? ` + ${t.breakMinutes} min break` : ''}`,
+    `timer ${t.cmd}`,
+  ]);
+  timerRows.push(['end · pause · resume', 'timer stop / pause / resume']);
+
+  return [
+    ['Global — anywhere in Windows', global],
+    ['In the app', [
+      ['Search notes', 'Ctrl+F'],
+      ['Delete note', 'Ctrl+Shift+D'],
+      ['Toggle theme', 'Ctrl+Shift+L'],
+      ['Toggle pin', 'Ctrl+Shift+P'],
+      ['Indent / outdent bullet', 'Tab / Shift+Tab'],
+      ['Move the window', 'Ctrl+drag'],
+    ]],
+    ['Timers — type in a note, press Enter', timerRows],
+    ['Markdown', [
+      ['Heading / subheading', '# / ##'],
+      ['Bullet', '- + space'],
+      ['Checklist', '[] + space'],
+      ['Bold / italic', '**text** / *text*'],
+      ['Inline code', '`text`'],
+    ]],
+  ];
+}
+
+function renderCheatSheet() {
+  cheatsheetBody.innerHTML = '';
+  for (const [title, rows] of buildCheatSheet()) {
+    const sec = document.createElement('div');
+    sec.className = 'cs-section';
+    const heading = document.createElement('div');
+    heading.className = 'cs-section-title';
+    heading.textContent = title;
+    sec.appendChild(heading);
+    for (const [label, keys] of rows) {
+      const row = document.createElement('div');
+      row.className = 'cs-row';
+      const l = document.createElement('span');
+      l.className = 'cs-label';
+      l.textContent = label;
+      const k = document.createElement('span');
+      k.className = 'cs-keys';
+      k.textContent = keys;
+      row.append(l, k);
+      sec.appendChild(row);
+    }
+    cheatsheetBody.appendChild(sec);
+  }
+}
+
+function openCheatSheet() {
+  cheatsheetOpen = true;
+  renderCheatSheet();
+  cheatsheetOverlay.classList.add('visible');
+}
+
+function closeCheatSheet() {
+  cheatsheetOpen = false;
+  cheatsheetOverlay.classList.remove('visible');
   focusEditor();
 }
 
@@ -2608,6 +2700,13 @@ function bindEvents() {
 
   addTimerBtn.addEventListener('click', addCustomTimer);
   exportNotesBtn.addEventListener('click', exportNotes);
+
+  cheatsheetBtn.addEventListener('click', () => {
+    cheatsheetOpen ? closeCheatSheet() : openCheatSheet();
+  });
+  cheatsheetOverlay.addEventListener('click', (e) => {
+    if (e.target === cheatsheetOverlay) closeCheatSheet();
+  });
   for (const input of [newTimerName, newTimerMins]) {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -3101,6 +3200,14 @@ function bindEvents() {
       if (e.key === 'Escape') {
         e.preventDefault();
         closeSearch();
+      }
+      return;
+    }
+
+    if (cheatsheetOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCheatSheet();
       }
       return;
     }
