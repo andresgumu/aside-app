@@ -1408,8 +1408,8 @@ code.md-code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-dim);
+  font-size: 9px;
+  color: color-mix(in srgb, var(--text) 30%, transparent);
   letter-spacing: 0.3px;
   user-select: none;
 }
@@ -1891,14 +1891,21 @@ body.light .theme-thumb {
 
 /* ── Timer customization ───────────────── */
 
-.timer-help {
+.timer-help,
+.settings-help {
   font-size: 11px;
   line-height: 1.55;
   color: var(--text-dim);
   margin-bottom: 12px;
 }
 
-.timer-help code {
+.settings-help b {
+  color: var(--secondary);
+  font-weight: 600;
+}
+
+.timer-help code,
+.settings-help code {
   font-family: 'Courier New', Courier, monospace;
   font-size: 10px;
   font-weight: 700;
@@ -1979,6 +1986,17 @@ body.light .theme-thumb {
   color: var(--text-dim);
 }
 
+/* Break box at 0 = "no break": greyed until the user types a value. */
+.timer-mins.zero input,
+.timer-mins.zero > span {
+  opacity: 0.45;
+}
+
+.timer-mins.zero input:hover,
+.timer-mins.zero input:focus {
+  opacity: 1;
+}
+
 #timer-add-row {
   display: flex;
   align-items: center;
@@ -2025,22 +2043,100 @@ body.light .theme-thumb {
 }
 
 #add-timer-btn {
-  background: transparent;
-  border: 1px solid var(--control-hover);
-  color: var(--text-dim);
+  background: var(--secondary);
+  border: 1px solid transparent;
+  color: #F7F3EA;
   border-radius: 4px;
   padding: 3px 10px;
   font-family: inherit;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 150ms ease, color 150ms ease;
+  transition: filter 150ms ease;
 }
 
 #add-timer-btn:hover {
+  filter: brightness(1.18);
+}
+
+/* ── Data tab (export / recently deleted) ── */
+
+#export-notes-btn {
+  background: var(--secondary);
+  border: 1px solid transparent;
+  color: #F7F3EA;
+  border-radius: 4px;
+  padding: 3px 12px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 150ms ease;
+}
+
+#export-notes-btn:hover {
+  filter: brightness(1.18);
+}
+
+#deleted-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.deleted-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.deleted-row:hover {
+  background: var(--control-hover);
+}
+
+.deleted-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deleted-age {
+  flex-shrink: 0;
+  font-size: 10px;
+}
+
+.restore-btn {
+  flex-shrink: 0;
+  background: transparent;
+  border: 1px solid var(--control-hover);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.restore-btn:hover {
   border-color: var(--secondary);
   color: var(--secondary);
+}
+
+.deleted-empty {
+  font-size: 11px;
+  color: var(--text-dim);
+  opacity: 0.7;
+  padding: 4px 8px;
 }
 
 /* ── Sliders ───────────────────────────── */
@@ -2056,7 +2152,12 @@ body.light .theme-thumb {
   appearance: none;
   width: 90px;
   height: 4px;
-  background: var(--tertiary);
+  /* Filled left of the thumb, neutral right — --fill is set by updateSliderFill() */
+  background: linear-gradient(
+    to right,
+    var(--secondary) var(--fill, 50%),
+    color-mix(in srgb, var(--text) 18%, transparent) var(--fill, 50%)
+  );
   border-radius: 2px;
   outline: none;
 }

@@ -29,12 +29,14 @@
           <div class="settings-sidebar-item active" data-category="appearance">Appearance</div>
           <div class="settings-sidebar-item" data-category="window">Window & Controls</div>
           <div class="settings-sidebar-item" data-category="timers">Timer Customization</div>
+          <div class="settings-sidebar-item" data-category="data">Data</div>
         </div>
 
         <div id="settings-tabs">
           <button class="settings-tab active" data-category="appearance">Appearance</button>
           <button class="settings-tab" data-category="window">Window & Controls</button>
           <button class="settings-tab" data-category="timers">Timers</button>
+          <button class="settings-tab" data-category="data">Data</button>
         </div>
 
         <div id="settings-groups">
@@ -181,6 +183,29 @@
                 <input id="new-timer-mins" type="number" min="1" max="600" placeholder="min">
                 <button id="add-timer-btn">+ Add</button>
               </div>
+            </div>
+          </div>
+
+          <!-- Group 4: Data -->
+          <div class="settings-group" data-category="data">
+            <div class="settings-group-body">
+              <div class="settings-help">
+                Your notes never leave this computer — they live in a local database, no cloud, no account.
+                <b>Export</b> opens a folder picker and writes one <code>.md</code> file per note into a dated
+                subfolder (e.g. <code>aside-notes-2026-07-13/01 - groceries.md</code>), each named from the
+                note's title or first line.
+              </div>
+              <div class="settings-row">
+                <label>Export All Notes</label>
+                <button id="export-notes-btn">Export…</button>
+              </div>
+              <div class="settings-row">
+                <label>Recently Deleted</label>
+              </div>
+              <div class="settings-help">
+                Deleted notes can be restored from here for <b>30 days</b>, then they're purged for good.
+              </div>
+              <div id="deleted-list"></div>
             </div>
           </div>
         </div>

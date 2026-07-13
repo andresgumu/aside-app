@@ -263,6 +263,11 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Pin accent is theme green** — `--accent-pin` follows `--secondary` (was gold), coloring the pinned top-edge glow and pin button hover (July 2026)
 - **Settings tab strip in corner layouts** — replaces the accordion: horizontal tabs (Appearance · Window & Controls · Timers) show one category at a time in a single column; wide layouts keep the sidebar, and the active category persists when the layout switches (July 2026)
 
+### Data & onboarding
+- **Welcome note** — seeded once per install (versioned `welcome_seeded_v2` flag; an untouched older welcome is retired on reseed): demos headings, bullets, checklists, inline styles, timers, positioning; states local-only storage, the 30-day deleted-note window, and links to the site and bug form (July 2026)
+- **Data settings tab** — Export All Notes (folder picker → one `.md` per note in a dated subfolder, named from title/first line) and Recently Deleted (up to 20 soft-deleted notes with Restore) with explainer blurbs (July 2026)
+- **30-day purge** — soft-deleted notes older than 30 days are hard-deleted at startup (July 2026)
+
 ### Storage
 - **Canonical note format is plain text** (markdown-ish). Rows written by older versions as raw editor HTML are migrated to text the first time they're viewed.
 

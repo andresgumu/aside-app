@@ -347,6 +347,8 @@ function applyPreset(preset) {
 app.whenReady().then(() => {
   try {
     database.init();
+    notes.purgeOldDeletedNotes();
+    notes.seedWelcomeNote();
     notes.ensureAtLeastOneNote();
   } catch (err) {
     dialog.showErrorBox(

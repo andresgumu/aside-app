@@ -70,9 +70,11 @@ let timerInterval = null;
 let timerState = null;
 // Configurable timers (Timer Customization tab). Built-ins keep their command
 // words and can't be removed, only re-timed; customs are user-added countdowns.
+// breakMinutes 0 = no break; every timer carries the field so the settings
+// row always shows an (optional, greyed while 0) break box.
 const DEFAULT_TIMERS = [
   { cmd: 'study', minutes: 55, breakMinutes: 5, builtin: true },
-  { cmd: 'read', minutes: 30, builtin: true },
+  { cmd: 'read', minutes: 30, breakMinutes: 0, builtin: true },
 ];
 const TIMER_RESERVED_WORDS = ['stop', 'pause', 'resume'];
 let timers = DEFAULT_TIMERS.map((t) => ({ ...t }));
@@ -200,6 +202,8 @@ const timersList = document.getElementById('timers-list');
 const newTimerName = document.getElementById('new-timer-name');
 const newTimerMins = document.getElementById('new-timer-mins');
 const addTimerBtn = document.getElementById('add-timer-btn');
+const exportNotesBtn = document.getElementById('export-notes-btn');
+const deletedList = document.getElementById('deleted-list');
 
 // ── Initialisation ───────────────────────
 
@@ -299,6 +303,14 @@ function togglePin() {
 
 // ── Settings overlay ─────────────────────
 
+// Paint the track left of the thumb in the accent color (progress-bar look).
+function updateSliderFill(slider) {
+  const min = parseFloat(slider.min) || 0;
+  const max = parseFloat(slider.max) || 100;
+  const pct = ((slider.value - min) / (max - min)) * 100;
+  slider.style.setProperty('--fill', pct + '%');
+}
+
 function openSettings() {
   settingsOpen = true;
   const isLargePosition = ['center', 'left-half', 'right-half'].includes(windowPosition);
@@ -309,10 +321,13 @@ function openSettings() {
   recordingPreset = null;
   renderPresetsList();
   renderTimersList();
+  renderDeletedList();
   fontSizeSlider.value = Math.min(Math.max(fontSize, 12), 20);
   fontSizeValue.textContent = fontSizeSlider.value + 'px';
   opacitySlider.value = appOpacity;
   opacityValue.textContent = appOpacity + '%';
+  updateSliderFill(fontSizeSlider);
+  updateSliderFill(opacitySlider);
   settingsOverlay.classList.add('visible');
   applyWindowOpacity(); // settings is now open → make the whole window fully opaque
 }
@@ -2206,14 +2221,15 @@ function normalizeTimers(stored) {
     if (!t || typeof t.cmd !== 'string') continue;
     const cmd = t.cmd.toLowerCase();
     const mins = Math.min(600, Math.max(1, parseInt(t.minutes, 10) || 0));
+    const brk = t.breakMinutes != null
+      ? Math.min(120, Math.max(0, parseInt(t.breakMinutes, 10) || 0))
+      : null;
     const def = out.find((d) => d.cmd === cmd);
     if (def) {
       if (mins) def.minutes = mins;
-      if (def.breakMinutes != null && t.breakMinutes != null) {
-        def.breakMinutes = Math.min(120, Math.max(1, parseInt(t.breakMinutes, 10) || def.breakMinutes));
-      }
+      if (brk != null) def.breakMinutes = brk;
     } else if (/^[a-z0-9]+$/.test(cmd) && !TIMER_RESERVED_WORDS.includes(cmd) && mins) {
-      out.push({ cmd, minutes: mins });
+      out.push({ cmd, minutes: mins, breakMinutes: brk ?? 0 });
     }
   }
   return out;
@@ -2224,19 +2240,26 @@ function saveTimers() {
 }
 
 function makeTimerMinsInput(t, key, suffix) {
+  const isBreak = suffix === 'break';
   const wrap = document.createElement('span');
   wrap.className = 'timer-mins';
   const input = document.createElement('input');
   input.type = 'number';
-  input.min = '1';
-  input.max = '600';
+  input.min = isBreak ? '0' : '1';
+  input.max = isBreak ? '120' : '600';
   input.value = t[key];
-  input.title = suffix === 'break' ? 'Break length (minutes)' : 'Duration (minutes)';
+  input.title = isBreak ? 'Break length (minutes) — 0 for no break' : 'Duration (minutes)';
+  const applyZeroDim = () => wrap.classList.toggle('zero', isBreak && !t[key]);
+  applyZeroDim();
   input.addEventListener('change', () => {
-    const v = Math.min(600, Math.max(1, parseInt(input.value, 10) || t[key]));
+    const raw = parseInt(input.value, 10);
+    const v = isNaN(raw)
+      ? t[key]
+      : Math.min(isBreak ? 120 : 600, Math.max(isBreak ? 0 : 1, raw));
     input.value = v;
     t[key] = v;
     saveTimers();
+    applyZeroDim();
   });
   const label = document.createElement('span');
   label.textContent = suffix;
@@ -2258,9 +2281,8 @@ function renderTimersList() {
     const controls = document.createElement('div');
     controls.className = 'timer-controls';
     controls.appendChild(makeTimerMinsInput(t, 'minutes', 'min'));
-    if (t.breakMinutes != null) {
-      controls.appendChild(makeTimerMinsInput(t, 'breakMinutes', 'break'));
-    }
+    if (t.breakMinutes == null) t.breakMinutes = 0;
+    controls.appendChild(makeTimerMinsInput(t, 'breakMinutes', 'break'));
 
     // Same alignment trick as the preset rows: the × is always in the layout,
     // invisible on built-ins, so the duration boxes line up in a column.
@@ -2282,6 +2304,60 @@ function renderTimersList() {
   }
 }
 
+// ── Data tab (export / recently deleted) ──
+
+function deletedNoteLabel(n) {
+  if (n.title) return n.title;
+  const first = (n.content || '').split('\n').find((l) => l.trim()) || '';
+  return first.replace(/^#+\s*/, '').replace(/^\s*-\s+/, '').slice(0, 40) || 'empty note';
+}
+
+async function renderDeletedList() {
+  const rows = await notesApi.getDeleted();
+  deletedList.innerHTML = '';
+  if (!Array.isArray(rows) || !rows.length) {
+    const empty = document.createElement('div');
+    empty.className = 'deleted-empty';
+    empty.textContent = 'deleted notes land here for recovery';
+    deletedList.appendChild(empty);
+    return;
+  }
+  for (const n of rows) {
+    const row = document.createElement('div');
+    row.className = 'deleted-row';
+    const label = document.createElement('span');
+    label.className = 'deleted-label';
+    label.textContent = deletedNoteLabel(n);
+    const age = document.createElement('span');
+    age.className = 'deleted-age';
+    age.textContent = formatRelativeTime(n.deleted_at);
+    const btn = document.createElement('button');
+    btn.className = 'restore-btn';
+    btn.textContent = 'Restore';
+    btn.onclick = async () => {
+      const res = await notesApi.restore(n.id);
+      if (res && res.error) {
+        showToast(res.error);
+        return;
+      }
+      notes = await notesApi.getAll(); // restored note appends; current index unchanged
+      updateIndicator(currentIndex);
+      renderDeletedList();
+      showToast(`restored "${deletedNoteLabel(n)}"`);
+    };
+    row.append(label, age, btn);
+    deletedList.appendChild(row);
+  }
+}
+
+async function exportNotes() {
+  const res = await notesApi.export();
+  // The folder dialog blurs the window (which normally hides it) — resurface.
+  window.aside.window.show();
+  if (res && res.error) showToast(`export failed: ${res.error}`);
+  else if (res && !res.canceled) showToast(`exported ${res.count} notes`);
+}
+
 function addCustomTimer() {
   const name = (newTimerName.value || '').trim().toLowerCase();
   const mins = parseInt(newTimerMins.value, 10);
@@ -2299,7 +2375,7 @@ function addCustomTimer() {
     return;
   }
 
-  timers.push({ cmd: name, minutes: mins });
+  timers.push({ cmd: name, minutes: mins, breakMinutes: 0 });
   saveTimers();
   renderTimersList();
   newTimerName.value = '';
@@ -2504,9 +2580,11 @@ function bindEvents() {
   });
 
   fontSizeSlider.addEventListener('input', () => {
+    updateSliderFill(fontSizeSlider);
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value, 10));
   });
   opacitySlider.addEventListener('input', () => {
+    updateSliderFill(opacitySlider);
     applyOpacityFromSlider(parseInt(opacitySlider.value, 10));
   });
 
@@ -2529,6 +2607,7 @@ function bindEvents() {
   }
 
   addTimerBtn.addEventListener('click', addCustomTimer);
+  exportNotesBtn.addEventListener('click', exportNotes);
   for (const input of [newTimerName, newTimerMins]) {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
