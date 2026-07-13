@@ -2500,6 +2500,13 @@ function bindEvents() {
     });
   }
 
+  document.querySelectorAll('#settings-legal a').forEach((link) => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault(); // never navigate the app window; open the default browser
+      window.aside.window.openExternal(link.href);
+    });
+  });
+
   fontSizeSlider.addEventListener('input', () => {
     applyFontSizeFromSlider(parseInt(fontSizeSlider.value, 10));
   });

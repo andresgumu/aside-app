@@ -51,7 +51,7 @@
 
   /* Semantic accents */
   --accent-danger: #D32F2F;
-  --accent-pin: #D4A843;
+  --accent-pin: var(--secondary);
   --em-color: #D4A843;
   --code-color: #a84c4c;
   --search-highlight: rgba(255, 200, 50, 0.25);
@@ -81,8 +81,7 @@
   --tint-purple: rgba(162, 136, 149, 0.18);
   --tint-amber: rgba(210, 180, 140, 0.18);
 
-  /* Theme-specific accent overrides */
-  --accent-pin: #B8941E;
+  /* Theme-specific accent overrides (--accent-pin follows --secondary) */
   --em-color: #8B6914;
   --code-color: #943b3b;
   --search-highlight: rgba(210, 160, 40, 0.32);
@@ -1404,12 +1403,32 @@ code.md-code {
   letter-spacing: 0.3px;
 }
 
-#settings-version {
+#settings-footer {
   margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 11px;
   color: var(--text-dim);
   letter-spacing: 0.3px;
   user-select: none;
+}
+
+#settings-legal {
+  display: flex;
+  gap: 14px;
+}
+
+#settings-legal a {
+  color: var(--text-dim);
+  text-decoration: none;
+  border-bottom: 1px solid var(--grid-line);
+  padding-bottom: 1px;
+  transition: color 150ms ease;
+}
+
+#settings-legal a:hover {
+  color: var(--text);
 }
 
 /* ── Settings Groups ────────────────────── */
@@ -1548,7 +1567,7 @@ code.md-code {
   display: none;
 }
 
-.two-col #settings-version {
+.two-col #settings-footer {
   grid-column: 1 / -1;
   margin-top: 0;
   padding: 10px 20px 14px 0;
