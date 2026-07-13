@@ -303,18 +303,12 @@ function openSettings() {
   settingsOpen = true;
   const isLargePosition = ['center', 'left-half', 'right-half'].includes(windowPosition);
   settingsOverlay.classList.toggle('two-col', isLargePosition);
-  if (isLargePosition) {
-    showSettingsCategory('appearance');
-  }
+  showSettingsCategory('appearance');
   hotkeyBtn.textContent = hotkey;
   hotkeyBtn.classList.remove('recording');
   recordingPreset = null;
   renderPresetsList();
   renderTimersList();
-  // In the single-column corner layouts the timer group starts collapsed so the
-  // panel isn't one long scroll; in wide layouts it's a sidebar tab anyway.
-  const timersGroup = document.querySelector('.settings-group[data-category="timers"]');
-  if (timersGroup) timersGroup.classList.toggle('expanded', isLargePosition);
   fontSizeSlider.value = Math.min(Math.max(fontSize, 12), 20);
   fontSizeValue.textContent = fontSizeSlider.value + 'px';
   opacitySlider.value = appOpacity;
@@ -325,6 +319,9 @@ function openSettings() {
 
 function showSettingsCategory(cat) {
   document.querySelectorAll('.settings-sidebar-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.category === cat);
+  });
+  document.querySelectorAll('.settings-tab').forEach(el => {
     el.classList.toggle('active', el.dataset.category === cat);
   });
   document.querySelectorAll('.settings-group').forEach(g => {
@@ -554,13 +551,11 @@ async function applyPosition(pos) {
   await window.aside.window.clearCustomPosition();
   window.aside.window.reposition(true);
   
-  // Live re-evaluate layout if settings is currently open
+  // Live re-evaluate layout if settings is currently open; the active
+  // category carries over between the tab strip and the sidebar.
   if (settingsOpen) {
     const isLargePosition = ['center', 'left-half', 'right-half'].includes(windowPosition);
     settingsOverlay.classList.toggle('two-col', isLargePosition);
-    if (isLargePosition) {
-      showSettingsCategory('appearance');
-    }
   }
 }
 
@@ -2485,12 +2480,13 @@ function bindEvents() {
   nextNoteBtn.addEventListener('click', () => startHotkeyRecording('next_note'));
   prevNoteBtn.addEventListener('click', () => startHotkeyRecording('prev_note'));
 
-  const groupHeaders = document.querySelectorAll('.settings-group-header');
-  groupHeaders.forEach(header => {
-    header.addEventListener('click', () => {
-      header.parentElement.classList.toggle('expanded');
+  const settingsTabs = document.getElementById('settings-tabs');
+  if (settingsTabs) {
+    settingsTabs.addEventListener('click', (e) => {
+      const tab = e.target.closest('.settings-tab');
+      if (tab) showSettingsCategory(tab.dataset.category);
     });
-  });
+  }
 
   const settingsSidebar = document.querySelector('.settings-sidebar');
   if (settingsSidebar) {
@@ -3197,9 +3193,6 @@ function bindEvents() {
         if (settingsOpen) {
           const isLargePosition = ['center', 'left-half', 'right-half'].includes(windowPosition);
           settingsOverlay.classList.toggle('two-col', isLargePosition);
-          if (isLargePosition) {
-            showSettingsCategory('appearance');
-          }
           renderPresetsList();
         }
       });
