@@ -8,17 +8,48 @@
     "build:renderer": "node esbuild.config.js",
     "watch": "node esbuild.config.js --watch",
     "dev": "electron . --dev",
-    "rebuild": "electron-rebuild"
+    "rebuild": "electron-rebuild",
+    "dist": "node esbuild.config.js && electron-builder --win"
   },
-  "author": "",
+  "author": "Andres Gumucio",
   "license": "UNLICENSED",
   "private": true,
+  "build": {
+    "appId": "dev.setaside.aside",
+    "productName": "Aside",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/main/**/*",
+      "src/preload/**/*",
+      "src/renderer/bundle.js",
+      "src/renderer/index.html",
+      "src/renderer/styles.css",
+      "assets/fonts/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/**"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Aside-Setup-${version}.${ext}"
+    }
+  },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
-    "electron": "^34.2.0",
     "uuid": "^11.1.0"
   },
   "devDependencies": {
+    "electron": "^34.2.0",
+    "electron-builder": "^26.15.3",
     "esbuild": "^0.27.4"
   }
 }
