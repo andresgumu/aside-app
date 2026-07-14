@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, screen, ipcMain, dialog, shell, Tray, Menu } = require('electron');
 const path = require('path');
 const database = require('./database');
 const ipc = require('./ipc');
@@ -17,6 +17,7 @@ if (!gotInstanceLock) {
 }
 
 let mainWindow = null;
+let tray = null;
 let pinned = false;
 let userDragging = false;
 let showCooldown = false;
@@ -274,6 +275,8 @@ function registerGlobalHotkeys() {
   const globalToggle = settings.getSetting('global_hotkey') || 'Alt+A';
   const presetHotkeys = settings.getSetting('preset_hotkeys') || {};
 
+  if (tray) tray.setToolTip(`Aside — ${globalToggle} to toggle`);
+
   globalShortcut.unregisterAll();
 
   try {
@@ -392,6 +395,29 @@ function applyPreset(preset) {
   } else {
     toggleWindow();
   }
+}
+
+// ── System tray ──────────────────────────
+// Aside has no taskbar presence (skipTaskbar) and hides rather than closes, so the
+// tray is the one place to quit the app without Task Manager. Left-click toggles
+// the window like Alt+A; right-click shows Open/Quit.
+function createTray() {
+  const iconPath = path.join(__dirname, '..', '..', 'build', 'icon.ico');
+  try {
+    tray = new Tray(iconPath);
+  } catch (err) {
+    // A missing/unreadable icon shouldn't take the app down — Alt+A still works.
+    console.error('Failed to create tray icon:', err && err.message);
+    return;
+  }
+  const hotkey = settings.getSetting('global_hotkey') || 'Alt+A';
+  tray.setToolTip(`Aside — ${hotkey} to toggle`);
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Aside', click: () => showWindow() },
+    { type: 'separator' },
+    { label: 'Quit Aside', click: () => app.quit() },
+  ]));
+  tray.on('click', () => toggleWindow());
 }
 
 // ── Auto-update (packaged builds only) ───
@@ -648,10 +674,15 @@ app.whenReady().then(() => {
 
   registerGlobalHotkeys();
   createWindow();
+  createTray();
 });
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
   database.close();
 });
 

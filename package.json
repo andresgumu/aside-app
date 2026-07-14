@@ -1,6 +1,6 @@
 {
   "name": "aside",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Lightweight, dynamic note dumping app for Windows 11",
   "main": "src/main/main.js",
   "scripts": {
@@ -28,6 +28,7 @@
       "src/renderer/index.html",
       "src/renderer/styles.css",
       "assets/fonts/**/*",
+      "build/icon.ico",
       "package.json"
     ],
     "asarUnpack": [

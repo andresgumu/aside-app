@@ -264,6 +264,7 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Focus returns on dismiss** — hiding the window uses `hide()` (not `blur()`) so Windows reactivates the previously focused app and the cursor lands back where it was (July 2026)
 - **Timer Customization settings tab** — concise usage blurb, editable durations for built-in timers, add/remove custom timer commands; collapsed by default in single-column (corner) layouts (July 2026)
 - **Single-instance lock** — a second launch surfaces the existing window
+- **System tray icon** — Aside lives in the notification-area tray (the app has no taskbar presence): left-click toggles the window like the global hotkey, right-click offers Open Aside / Quit Aside — the supported way to quit without Task Manager; tooltip shows the current toggle hotkey (July 2026)
 - **App version in settings** — "Aside vX.Y.Z" shown at the bottom of the settings panel, read from package.json via `app.getVersion()` over IPC (July 2026)
 - **Legal links in settings** — Privacy Policy and Terms of Use links on the right of the settings footer, opened in the default browser via `openExternal` (July 2026)
 - **Pin accent is theme green** — `--accent-pin` follows `--secondary` (was gold), coloring the pinned top-edge glow and pin button hover (July 2026)
