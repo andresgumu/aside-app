@@ -31,11 +31,11 @@ const ICON_PALETTE = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none
 const ICON_KEYBOARD = `<svg width="14" height="14" viewBox="0 0 16 16" fill="none"
   stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
   <rect x="1.5" y="4" width="13" height="8.5" rx="1.5"/>
-  <circle cx="4.2" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
-  <circle cx="6.8" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
-  <circle cx="9.4" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
-  <circle cx="12" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
-  <path d="M4.5 10.2h7"/>
+  <circle class="kb-dot-1" cx="4.2" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <circle class="kb-dot-2" cx="6.8" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <circle class="kb-dot-3" cx="9.4" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <circle class="kb-dot-4" cx="12" cy="6.8" r="0.7" fill="currentColor" stroke="none"/>
+  <path class="kb-space" d="M4.5 10.2h7"/>
 </svg>`;
 
 const ICON_PENCIL = `<svg width="12" height="12" viewBox="0 0 16 16" fill="none"

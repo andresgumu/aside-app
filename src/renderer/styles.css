@@ -235,6 +235,29 @@ input:focus-visible,
   transform: translateX(-50%) translateY(0) scale(1);
 }
 
+/* Menu buttons cascade in bottom-to-top as the panel springs up, so the group
+   reads as growing out of the trigger. animation (not transition) so the
+   staggered delays can't leak into the press-feedback transforms. */
+@keyframes control-pop {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#controls-wrapper:hover #controls button {
+  animation: control-pop 200ms var(--ease-spring) backwards;
+}
+
+#controls-wrapper:hover #controls button:nth-child(4) { animation-delay: 30ms; }
+#controls-wrapper:hover #controls button:nth-child(3) { animation-delay: 90ms; }
+#controls-wrapper:hover #controls button:nth-child(2) { animation-delay: 150ms; }
+#controls-wrapper:hover #controls button:nth-child(1) { animation-delay: 210ms; }
+
 #controls button {
   width: 28px;
   height: 28px;
@@ -302,6 +325,36 @@ input:focus-visible,
 #controls #tint-btn:hover .dot-3 {
   fill: #4CAF50;
   transition-delay: 250ms;
+}
+
+/* Keyboard icon: dots light up left to right, then the spacebar. */
+#cheatsheet-btn .kb-dot-1,
+#cheatsheet-btn .kb-dot-2,
+#cheatsheet-btn .kb-dot-3,
+#cheatsheet-btn .kb-dot-4 {
+  transition: fill 150ms ease;
+}
+
+#cheatsheet-btn .kb-space {
+  transition: stroke 150ms ease;
+}
+
+#controls #cheatsheet-btn:hover .kb-dot-1 { fill: #FFFFFF; transition-delay: 0ms; }
+#controls #cheatsheet-btn:hover .kb-dot-2 { fill: #FFFFFF; transition-delay: 70ms; }
+#controls #cheatsheet-btn:hover .kb-dot-3 { fill: #FFFFFF; transition-delay: 140ms; }
+#controls #cheatsheet-btn:hover .kb-dot-4 { fill: #FFFFFF; transition-delay: 210ms; }
+#controls #cheatsheet-btn:hover .kb-space { stroke: #FFFFFF; transition-delay: 300ms; }
+
+/* White is invisible on the light theme's cream hover chip — use ink instead. */
+body.light #controls #cheatsheet-btn:hover .kb-dot-1,
+body.light #controls #cheatsheet-btn:hover .kb-dot-2,
+body.light #controls #cheatsheet-btn:hover .kb-dot-3,
+body.light #controls #cheatsheet-btn:hover .kb-dot-4 {
+  fill: var(--text);
+}
+
+body.light #controls #cheatsheet-btn:hover .kb-space {
+  stroke: var(--text);
 }
 
 #controls-trigger svg,
