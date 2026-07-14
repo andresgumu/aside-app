@@ -261,7 +261,7 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Background patterns** — dots / lines / grid / none behind the editor
 - **In-app shortcuts** — `Ctrl+Shift+D` delete note, `Ctrl+Shift+L` toggle theme, `Ctrl+Shift+P` toggle pin
 - **First-run defaults (July 2026)** — font 16px, taskbar padding off, `Alt+P` bound to Quick Pin, window 97% opaque; the settings slider reads as transparency (0–50%, 3% default) while the stored `opacity` setting is unchanged
-- **Focus returns on dismiss** — hiding the window uses `hide()` (not `blur()`) so Windows reactivates the previously focused app and the cursor lands back where it was (July 2026)
+- **Focus returns on dismiss** — on summon, the foreground window's HWND is captured (Win32 via koffi, `src/main/focusReturn.js`); on hotkey dismiss, focus is handed back with `SetForegroundWindow` before `hide()`, so the cursor lands back where it was. `hide()` alone left the hidden window owning foreground; `minimize()`+`hide()` returned focus but broke re-summoning. Blur dismiss (clicking another app) skips the handoff. Degrades to old behavior if koffi fails to load (July 2026)
 - **Timer Customization settings tab** — concise usage blurb, editable durations for built-in timers, add/remove custom timer commands; collapsed by default in single-column (corner) layouts (July 2026)
 - **Single-instance lock** — a second launch surfaces the existing window
 - **System tray icon** — Aside lives in the notification-area tray (the app has no taskbar presence): left-click toggles the window like the global hotkey, right-click offers Open Aside / Quit Aside — the supported way to quit without Task Manager; tooltip shows the current toggle hotkey (July 2026)

@@ -4,6 +4,7 @@ const database = require('./database');
 const ipc = require('./ipc');
 const notes = require('./notes');
 const settings = require('./settings');
+const focusReturn = require('./focusReturn');
 
 // Single-instance lock: a second launch should surface the existing window
 // rather than spin up a second process (and a second DB connection).
@@ -219,6 +220,10 @@ function showWindow() {
   // window is fully transparent, wait for the renderer to composite fresh
   // (transparent, .app-hidden) frames, and only then lift the OS opacity and
   // start the CSS fade-in.
+  // Remember the app the user is in right now, so dismissal can hand focus
+  // back to it (see focusReturn.js).
+  focusReturn.captureForegroundWindow();
+
   mainWindow.setOpacity(0);
   windowVisible = true;
   if (!mainWindow.isVisible()) mainWindow.show();
@@ -240,6 +245,10 @@ function hideWindow() {
   clearTimeout(blurHideTimer);
   userDragging = false;
   windowVisible = false;
+  // Hotkey dismiss: Aside still has focus, so hand it back to the app the user
+  // was in before summoning. Blur dismiss: the user already focused something
+  // else deliberately — leave it alone.
+  const handOffFocus = mainWindow.isFocused();
   // Tell the renderer to fade out (.app-hidden, --dur-fast), then hide the OS
   // window once the fade has painted. Hiding immediately would cut the fade AND
   // leave a fully-visible stale frame as Chromium's last composite (the summon
@@ -251,8 +260,11 @@ function hideWindow() {
     hideFadeTimer = null;
     if (!mainWindow || windowVisible) return;
     mainWindow.setOpacity(0);
-    // hide() (not just blur()) so Windows reactivates the previously focused
-    // window — the "cursor already back where you left it" behavior.
+    // Hand focus back BEFORE hide(), while Aside still owns foreground —
+    // hide() alone leaves the hidden window holding foreground and the
+    // user's caret goes nowhere. (Triggers our own blur handler, which is
+    // harmless: windowVisible is already false.)
+    if (handOffFocus) focusReturn.restoreForegroundWindow();
     mainWindow.hide();
   }, HIDE_FADE_MS);
 }

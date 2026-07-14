@@ -1,6 +1,6 @@
 {
   "name": "aside",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Lightweight, dynamic note dumping app for Windows 11",
   "main": "src/main/main.js",
   "scripts": {
@@ -32,7 +32,8 @@
       "package.json"
     ],
     "asarUnpack": [
-      "**/node_modules/better-sqlite3/**"
+      "**/node_modules/better-sqlite3/**",
+      "**/node_modules/koffi/**"
     ],
     "win": {
       "target": "nsis",
@@ -53,6 +54,7 @@
   "dependencies": {
     "better-sqlite3": "^11.8.1",
     "electron-updater": "^6.8.9",
+    "koffi": "^3.1.1",
     "uuid": "^11.1.0"
   },
   "devDependencies": {
