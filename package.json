@@ -9,7 +9,8 @@
     "watch": "node esbuild.config.js --watch",
     "dev": "electron . --dev",
     "rebuild": "electron-rebuild",
-    "dist": "node esbuild.config.js && electron-builder --win"
+    "dist": "node esbuild.config.js && electron-builder --win",
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
   },
   "author": "Andres Gumucio",
   "license": "UNLICENSED",
