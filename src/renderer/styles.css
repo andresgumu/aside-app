@@ -132,9 +132,12 @@ body.window-draggable * {
 /* Summon (Alt+A) reveal. While parked off-screen the window carries .app-hidden
    (opacity 0); since #app is already transparent the instant it lands on-screen,
    removing the class fades it up with NO content flash. Opacity only — a transform
-   on #app would break the glass panels' backdrop-filter. */
+   on #app would break the glass panels' backdrop-filter.
+   Dismissal fades out slightly faster (--dur-fast) than the reveal (--dur); the
+   main process waits for this fade before hiding the OS window (HIDE_FADE_MS). */
 #app.app-hidden {
   opacity: 0;
+  transition-duration: var(--dur-fast);
 }
 
 #app::before {

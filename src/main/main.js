@@ -23,6 +23,11 @@ let showCooldown = false;
 let lastToggleTime = 0;
 let windowVisible = false;
 let blurHideTimer = null;
+let hideFadeTimer = null;
+
+// Must cover the renderer's dismissal fade (--dur-fast, 150ms in styles.css) plus
+// a couple of frames of slack so the OS window isn't hidden mid-fade.
+const HIDE_FADE_MS = 190;
 
 const POSITION_MAP = {
   'bottom-right': (sw, sh, bp) => {
@@ -178,21 +183,55 @@ function showWindow() {
   clearTimeout(blurHideTimer);
   setTimeout(() => { showCooldown = false; }, 500);
 
-  mainWindow.setOpacity(0);
+  const op = settings.getSetting('opacity');
+  const targetOpacity = pinned ? 1.0 : ((typeof op === 'number' ? op : 97) / 100);
+
   mainWindow.setIgnoreMouseEvents(false);
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.setBounds(computeWindowBounds());
+
+  // Re-summoned while the dismissal fade is still in flight: the OS window never
+  // hid, so just cancel the pending hide and fade back up from wherever the CSS
+  // opacity currently is. No opacity-0 masking — that would blink a visible window.
+  if (hideFadeTimer) {
+    clearTimeout(hideFadeTimer);
+    hideFadeTimer = null;
+    windowVisible = true;
+    mainWindow.setOpacity(targetOpacity);
+    mainWindow.focus();
+    mainWindow.webContents.send('window-shown');
+    return;
+  }
+
+  if (wasVisible) {
+    // Already on-screen (preset hotkey, second instance): just refocus. No opacity
+    // round-trip — zeroing a visible window would blink it.
+    mainWindow.setOpacity(targetOpacity);
+    mainWindow.focus();
+    return;
+  }
+
+  // Summon from hidden. The last frame Chromium composited before hide() is the
+  // fully-visible app (hideWindow() hides before the renderer can paint the
+  // .app-hidden frame), so showing at target opacity flashes that stale frame,
+  // then blanks, then fades in — the summon stutter. Instead: show while the OS
+  // window is fully transparent, wait for the renderer to composite fresh
+  // (transparent, .app-hidden) frames, and only then lift the OS opacity and
+  // start the CSS fade-in.
+  mainWindow.setOpacity(0);
   windowVisible = true;
   if (!mainWindow.isVisible()) mainWindow.show();
   mainWindow.focus();
 
-  const op = settings.getSetting('opacity');
-  const targetOpacity = pinned ? 1.0 : ((typeof op === 'number' ? op : 97) / 100);
-  mainWindow.setOpacity(targetOpacity);
-
-  if (!wasVisible) {
+  const framePainted = mainWindow.webContents
+    .executeJavaScript('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+    .catch(() => {});
+  const fallback = new Promise((resolve) => setTimeout(resolve, 150));
+  Promise.race([framePainted, fallback]).then(() => {
+    if (!mainWindow || !windowVisible) return;
+    mainWindow.setOpacity(targetOpacity);
     mainWindow.webContents.send('window-shown');
-  }
+  });
 }
 
 function hideWindow() {
@@ -200,12 +239,21 @@ function hideWindow() {
   clearTimeout(blurHideTimer);
   userDragging = false;
   windowVisible = false;
+  // Tell the renderer to fade out (.app-hidden, --dur-fast), then hide the OS
+  // window once the fade has painted. Hiding immediately would cut the fade AND
+  // leave a fully-visible stale frame as Chromium's last composite (the summon
+  // stutter's root cause) — this way the last frame is transparent.
   mainWindow.webContents.send('window-hidden');
-  mainWindow.setOpacity(0);
   mainWindow.setIgnoreMouseEvents(true);
-  // hide() (not just blur()) so Windows reactivates the previously focused
-  // window — the "cursor already back where you left it" behavior.
-  mainWindow.hide();
+  clearTimeout(hideFadeTimer);
+  hideFadeTimer = setTimeout(() => {
+    hideFadeTimer = null;
+    if (!mainWindow || windowVisible) return;
+    mainWindow.setOpacity(0);
+    // hide() (not just blur()) so Windows reactivates the previously focused
+    // window — the "cursor already back where you left it" behavior.
+    mainWindow.hide();
+  }, HIDE_FADE_MS);
 }
 
 function toggleWindow() {
