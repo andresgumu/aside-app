@@ -346,6 +346,35 @@ function applyPreset(preset) {
   }
 }
 
+// ── Auto-update (packaged builds only) ───
+// Feed: latest.yml on the public aside-releases repo (baked into the package
+// as app-update.yml via build.publish). Updates download in the background;
+// the renderer shows a toast and installing happens on user action.
+function setupAutoUpdate() {
+  if (!app.isPackaged) return;
+  let autoUpdater;
+  try {
+    ({ autoUpdater } = require('electron-updater'));
+  } catch (err) {
+    console.error('auto-update unavailable:', err && err.message);
+    return;
+  }
+  autoUpdater.autoDownload = true;
+  autoUpdater.on('update-downloaded', (info) => {
+    if (mainWindow) mainWindow.webContents.send('update-ready', info.version);
+  });
+  autoUpdater.on('error', (err) => {
+    // Offline or rate-limited checks are normal — never surface them.
+    console.error('auto-update:', err && err.message);
+  });
+  ipcMain.handle('update:install', () => {
+    autoUpdater.quitAndInstall(true, true); // silent NSIS install, relaunch after
+  });
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  check();
+  setInterval(check, 4 * 60 * 60 * 1000); // the app runs for days — re-check periodically
+}
+
 app.whenReady().then(() => {
   try {
     database.init();
@@ -361,6 +390,7 @@ app.whenReady().then(() => {
     return;
   }
   ipc.register();
+  setupAutoUpdate();
 
   // Register the app to launch on system startup, unless the user disabled it.
   const launchOnStartup = settings.getSetting('launch_on_startup');

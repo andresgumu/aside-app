@@ -274,6 +274,7 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Data settings tab** — Export All Notes (folder picker → one `.md` per note in a dated subfolder, named from title/first line) and Recently Deleted (up to 20 soft-deleted notes with Restore) with explainer blurbs (July 2026)
 - **30-day purge** — soft-deleted notes older than 30 days are hard-deleted at startup (July 2026)
 - **Shortcut cheat sheet** — keyboard button in the hamburger menu (below the color picker) opens a glass overlay listing global hotkeys (only bound ones), in-app shortcuts, timer commands, and markdown syntax; rebuilt from live state on every open so custom keybinds/timers stay current (July 2026)
+- **Auto-update** — packaged builds check the aside-releases GitHub feed on launch and every 4h via electron-updater, download in the background, and show a "restart to update" toast; installing is silent NSIS + relaunch. Dev runs skip it (`app.isPackaged`) (July 2026)
 
 ### Storage
 - **Canonical note format is plain text** (markdown-ish). Rows written by older versions as raw editor HTML are migrated to text the first time they're viewed.

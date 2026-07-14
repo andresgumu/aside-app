@@ -1,6 +1,6 @@
 {
   "name": "aside",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lightweight, dynamic note dumping app for Windows 11",
   "main": "src/main/main.js",
   "scripts": {
@@ -9,7 +9,7 @@
     "watch": "node esbuild.config.js --watch",
     "dev": "electron . --dev",
     "rebuild": "electron-rebuild",
-    "dist": "node esbuild.config.js && electron-builder --win",
+    "dist": "node esbuild.config.js && electron-builder --win --publish never",
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
   },
   "author": "Andres Gumucio",
@@ -37,6 +37,11 @@
       "target": "nsis",
       "icon": "build/icon.ico"
     },
+    "publish": {
+      "provider": "github",
+      "owner": "andresgumu",
+      "repo": "aside-releases"
+    },
     "nsis": {
       "oneClick": true,
       "perMachine": false,
@@ -46,6 +51,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
+    "electron-updater": "^6.8.9",
     "uuid": "^11.1.0"
   },
   "devDependencies": {

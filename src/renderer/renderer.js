@@ -3525,6 +3525,16 @@ function bindEvents() {
         }
       });
     }
+
+    if (window.aside.updates && window.aside.updates.onReady) {
+      window.aside.updates.onReady((_event, version) => {
+        showToast(`Aside ${version} downloaded`, {
+          text: 'restart to update',
+          onClick: () => window.aside.updates.install(),
+          duration: 15000,
+        });
+      });
+    }
   }
 }
 

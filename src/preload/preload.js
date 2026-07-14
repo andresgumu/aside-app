@@ -19,6 +19,10 @@ contextBridge.exposeInMainWorld('aside', {
   app: {
     getVersion: () => ipcRenderer.invoke('app:getVersion'),
   },
+  updates: {
+    onReady: (callback) => ipcRenderer.on('update-ready', callback),
+    install: () => ipcRenderer.invoke('update:install'),
+  },
   settings: {
     getAll: () => ipcRenderer.invoke('settings:getAll'),
     get: (key) => ipcRenderer.invoke('settings:get', key),
