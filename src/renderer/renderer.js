@@ -293,7 +293,16 @@ function applyTheme() {
   }
 }
 
+let themeSwitchTimer = null;
+
 function toggleTheme() {
+  // Cross-fade the whole UI in lockstep (see .theme-switching in styles.css).
+  // The class must be on before the theme flips so the recalc sees both.
+  const root = document.documentElement;
+  root.classList.add('theme-switching');
+  clearTimeout(themeSwitchTimer);
+  themeSwitchTimer = setTimeout(() => root.classList.remove('theme-switching'), 300);
+
   theme = theme === 'dark' ? 'light' : 'dark';
   applyTheme();
   settingsApi.set('theme', theme);
