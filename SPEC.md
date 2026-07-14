@@ -260,6 +260,8 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Opacity slider** — 50–100% window transparency (replaces the on/off translucency toggle)
 - **Background patterns** — dots / lines / grid / none behind the editor
 - **In-app shortcuts** — `Ctrl+Shift+D` delete note, `Ctrl+Shift+L` toggle theme, `Ctrl+Shift+P` toggle pin
+- **First-run defaults (July 2026)** — font 16px, taskbar padding off, `Alt+P` bound to Quick Pin, window 97% opaque; the settings slider reads as transparency (0–50%, 3% default) while the stored `opacity` setting is unchanged
+- **Focus returns on dismiss** — hiding the window uses `hide()` (not `blur()`) so Windows reactivates the previously focused app and the cursor lands back where it was (July 2026)
 - **Timer Customization settings tab** — concise usage blurb, editable durations for built-in timers, add/remove custom timer commands; collapsed by default in single-column (corner) layouts (July 2026)
 - **Single-instance lock** — a second launch surfaces the existing window
 - **App version in settings** — "Aside vX.Y.Z" shown at the bottom of the settings panel, read from package.json via `app.getVersion()` over IPC (July 2026)

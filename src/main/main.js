@@ -130,7 +130,7 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     const op = settings.getSetting('opacity');
-    const opacityPct = (typeof op === 'number') ? op : 85;
+    const opacityPct = (typeof op === 'number') ? op : 97;
     mainWindow.setOpacity(pinned ? 1.0 : opacityPct / 100);
     showCooldown = true;
     setTimeout(() => { showCooldown = false; }, 500);
@@ -187,7 +187,7 @@ function showWindow() {
   mainWindow.focus();
 
   const op = settings.getSetting('opacity');
-  const targetOpacity = pinned ? 1.0 : ((typeof op === 'number' ? op : 85) / 100);
+  const targetOpacity = pinned ? 1.0 : ((typeof op === 'number' ? op : 97) / 100);
   mainWindow.setOpacity(targetOpacity);
 
   if (!wasVisible) {
@@ -203,7 +203,9 @@ function hideWindow() {
   mainWindow.webContents.send('window-hidden');
   mainWindow.setOpacity(0);
   mainWindow.setIgnoreMouseEvents(true);
-  mainWindow.blur();
+  // hide() (not just blur()) so Windows reactivates the previously focused
+  // window — the "cursor already back where you left it" behavior.
+  mainWindow.hide();
 }
 
 function toggleWindow() {

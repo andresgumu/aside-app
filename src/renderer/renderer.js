@@ -227,11 +227,11 @@ const cheatsheetBody = document.getElementById('cheatsheet-body');
 async function init() {
   const settings = await settingsApi.getAll();
   theme = settings.theme || 'dark';
-  fontSize = settings.font_size || 24;
+  fontSize = settings.font_size || 16;
   hotkey = settings.global_hotkey || 'Alt+A';
   windowPosition = settings.window_position || 'bottom-right';
   presetHotkeys = settings.preset_hotkeys || {};
-  appOpacity = settings.opacity !== undefined ? settings.opacity : 85;
+  appOpacity = settings.opacity !== undefined ? settings.opacity : 97;
 
   quickSettingsHotkey = settings.quick_settings_hotkey || '';
   quickPinHotkey = settings.quick_pin_hotkey || '';
@@ -240,7 +240,7 @@ async function init() {
   refreshSimplePresetButtons();
 
   backgroundPattern = settings.background_pattern || 'dots';
-  taskbarPadding = settings.taskbar_padding !== false;
+  taskbarPadding = settings.taskbar_padding === true;
   taskbarPadSwitch.classList.toggle('active', taskbarPadding);
   launchOnStartup = settings.launch_on_startup !== false;
   startupSwitch.classList.toggle('active', launchOnStartup);
@@ -345,8 +345,8 @@ function openSettings() {
   renderDeletedList();
   fontSizeSlider.value = Math.min(Math.max(fontSize, 12), 20);
   fontSizeValue.textContent = fontSizeSlider.value + 'px';
-  opacitySlider.value = appOpacity;
-  opacityValue.textContent = appOpacity + '%';
+  opacitySlider.value = 100 - appOpacity;
+  opacityValue.textContent = (100 - appOpacity) + '%';
   updateSliderFill(fontSizeSlider);
   updateSliderFill(opacitySlider);
   settingsOverlay.classList.add('visible');
@@ -681,10 +681,12 @@ function applyFontSizeFromSlider(val) {
   settingsApi.set('font_size', val);
 }
 
-function applyOpacityFromSlider(val) {
-  appOpacity = val;
-  opacityValue.textContent = val + '%';
-  settingsApi.set('opacity', val);
+// The slider reads as transparency (0–50%); internally we keep opacity so the
+// stored setting and the window-opacity plumbing stay unchanged.
+function applyOpacityFromSlider(transparency) {
+  appOpacity = 100 - transparency;
+  opacityValue.textContent = transparency + '%';
+  settingsApi.set('opacity', appOpacity);
   // While the settings menu is open the window stays fully opaque; the new value
   // takes effect on the notes view when settings closes. applyWindowOpacity()
   // handles both the pinned and settings-open cases.
