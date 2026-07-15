@@ -256,7 +256,7 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Pin** — keeps the window visible on focus loss and fully opaque (`Ctrl+Shift+P` in-app)
 - **Ctrl+drag** — hold Ctrl and drag anywhere to reposition the window; choosing a preset clears the custom position
 - **Taskbar padding toggle** — extra bottom offset above the taskbar
-- **Launch on startup toggle** — registers/unregisters the app to start with Windows (default on)
+- **Launch on startup toggle** — registers/unregisters the app to start with Windows (default on). Packaged builds only; the login-item path is pre-quoted because Electron writes the Run registry value unquoted, which silently broke startup for install paths containing spaces (fixed July 2026)
 - **Opacity slider** — 50–100% window transparency (replaces the on/off translucency toggle)
 - **Background patterns** — dots / lines / grid / none behind the editor
 - **In-app shortcuts** — `Ctrl+Shift+D` delete note, `Ctrl+Shift+L` toggle theme, `Ctrl+Shift+P` toggle pin

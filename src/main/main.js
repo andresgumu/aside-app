@@ -461,6 +461,18 @@ function setupAutoUpdate() {
   setInterval(check, 4 * 60 * 60 * 1000); // the app runs for days — re-check periodically
 }
 
+// ── Launch on startup (packaged builds only) ───
+// Electron writes the Run registry value unquoted on Windows, so a space in
+// the install path ("C:\Users\Andres Gumucio\...") breaks the launch command.
+// Pre-quoting the path ourselves is the documented workaround.
+function applyLoginItemSettings(openAtLogin) {
+  if (!app.isPackaged) return; // never register the dev electron.exe
+  app.setLoginItemSettings({
+    openAtLogin,
+    path: `"${process.execPath}"`
+  });
+}
+
 app.whenReady().then(() => {
   try {
     database.init();
@@ -480,10 +492,7 @@ app.whenReady().then(() => {
 
   // Register the app to launch on system startup, unless the user disabled it.
   const launchOnStartup = settings.getSetting('launch_on_startup');
-  app.setLoginItemSettings({
-    openAtLogin: launchOnStartup !== false,
-    args: [app.getAppPath()]
-  });
+  applyLoginItemSettings(launchOnStartup !== false);
 
   ipcMain.handle('window:setPinned', (_event, value) => {
     pinned = !!value;
@@ -677,10 +686,7 @@ app.whenReady().then(() => {
   ipcMain.handle('window:setLaunchOnStartup', (_event, enabled) => {
     const on = !!enabled;
     settings.setSetting('launch_on_startup', on);
-    app.setLoginItemSettings({
-      openAtLogin: on,
-      args: [app.getAppPath()]
-    });
+    applyLoginItemSettings(on);
     return { enabled: on };
   });
 
