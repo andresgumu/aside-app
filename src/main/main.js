@@ -122,6 +122,11 @@ function createWindow() {
     backgroundColor: '#00000000',
     resizable: false,
     skipTaskbar: true,
+    // WS_EX_TOOLWINDOW: Task View doesn't manage tool windows, so the note
+    // stays visible across virtual desktops (setVisibleOnAllWorkspaces is a
+    // no-op on Windows). Also drops the window from Alt+Tab — acceptable for
+    // a hotkey-summoned overlay that already has no taskbar presence.
+    type: 'toolbar',
     alwaysOnTop: true,
     show: false,
     webPreferences: {
