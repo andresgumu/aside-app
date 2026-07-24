@@ -57,6 +57,7 @@ function register() {
   safeHandle('notes:delete', (_event, id) => notes.deleteNote(id));
   safeHandle('notes:getDeleted', () => notes.getDeletedNotes());
   safeHandle('notes:restore', (_event, id) => notes.restoreNote(id));
+  safeHandle('notes:purge', (_event, id) => notes.purgeNote(id));
   safeHandle('notes:export', () => exportAllNotes());
 
   safeHandle('app:getVersion', () => app.getVersion());

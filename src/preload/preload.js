@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('aside', {
     delete: (id) => ipcRenderer.invoke('notes:delete', id),
     getDeleted: () => ipcRenderer.invoke('notes:getDeleted'),
     restore: (id) => ipcRenderer.invoke('notes:restore', id),
+    purge: (id) => ipcRenderer.invoke('notes:purge', id),
     export: () => ipcRenderer.invoke('notes:export'),
   },
   app: {
@@ -21,6 +22,10 @@ contextBridge.exposeInMainWorld('aside', {
   },
   updates: {
     onReady: (callback) => ipcRenderer.on('update-ready', callback),
+    onDownloading: (callback) => ipcRenderer.on('update-downloading', callback),
+    onProgress: (callback) => ipcRenderer.on('update-progress', callback),
+    onFailed: (callback) => ipcRenderer.on('update-failed', callback),
+    getState: () => ipcRenderer.invoke('update:getState'),
     install: () => ipcRenderer.invoke('update:install'),
   },
   settings: {

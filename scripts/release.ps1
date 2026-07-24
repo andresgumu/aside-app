@@ -16,6 +16,13 @@ if (git status --porcelain) {
   throw 'working tree is dirty - commit or stash before releasing'
 }
 
+# The what's-new popup reads changelog.json; a version with no entry there ships
+# an update nobody is told about.
+$changelog = Get-Content (Join-Path $root 'src\renderer\changelog.json') -Raw | ConvertFrom-Json
+if (-not $changelog.PSObject.Properties.Name.Contains($version)) {
+  throw "src/renderer/changelog.json has no entry for $version - add the release notes before releasing"
+}
+
 Write-Host "== Building Aside $version"
 npm run dist
 if ($LASTEXITCODE -ne 0) { throw 'npm run dist failed' }

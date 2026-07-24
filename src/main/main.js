@@ -451,13 +451,36 @@ function setupAutoUpdate() {
     return;
   }
   autoUpdater.autoDownload = true;
+
+  // Mirrored to the renderer as a bottom-edge progress bar. Cached because the
+  // first check fires at launch and can beat the renderer's listeners — the UI
+  // re-reads this on init so a download already in flight still shows up.
+  let updateState = { status: 'idle', version: null, percent: 0 };
+
+  autoUpdater.on('update-available', (info) => {
+    updateState = { status: 'downloading', version: info.version, percent: 0 };
+    if (mainWindow) mainWindow.webContents.send('update-downloading', info.version);
+  });
+  autoUpdater.on('download-progress', (p) => {
+    const percent = Math.round(p.percent);
+    if (percent === updateState.percent) return; // fires per chunk — forward whole steps only
+    updateState.percent = percent;
+    if (mainWindow) mainWindow.webContents.send('update-progress', percent);
+  });
   autoUpdater.on('update-downloaded', (info) => {
+    updateState = { status: 'ready', version: info.version, percent: 100 };
     if (mainWindow) mainWindow.webContents.send('update-ready', info.version);
   });
   autoUpdater.on('error', (err) => {
-    // Offline or rate-limited checks are normal — never surface them.
+    // Offline or rate-limited checks are normal — never surface them. A download
+    // that dies mid-flight still has to clear its bar, or it sticks forever.
+    if (updateState.status === 'downloading') {
+      updateState = { status: 'idle', version: null, percent: 0 };
+      if (mainWindow) mainWindow.webContents.send('update-failed');
+    }
     console.error('auto-update:', err && err.message);
   });
+  ipcMain.handle('update:getState', () => updateState);
   ipcMain.handle('update:install', () => {
     autoUpdater.quitAndInstall(true, true); // silent NSIS install, relaunch after
   });

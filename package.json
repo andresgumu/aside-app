@@ -1,6 +1,6 @@
 {
   "name": "aside",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "description": "Lightweight, dynamic note dumping app for Windows 11",
   "main": "src/main/main.js",
   "scripts": {

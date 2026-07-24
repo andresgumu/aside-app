@@ -1,3 +1,5 @@
+import changelog from './changelog.json';
+
 const { notes: notesApi, settings: settingsApi } = window.aside;
 
 // ── SVG icons ────────────────────────────
@@ -78,6 +80,9 @@ let tocEditing = false;
 // click and the timer that clears that pending state.
 let pendingDeleteId = null;
 let pendingDeleteTimer = null;
+// Same two-click pattern for permanently purging a recently-deleted note.
+let pendingPurgeId = null;
+let pendingPurgeTimer = null;
 let timerInterval = null;
 let timerState = null;
 // Configurable timers (Timer Customization tab). Built-ins keep their command
@@ -221,6 +226,17 @@ const wordCountSwitch = document.getElementById('word-count-switch');
 const cheatsheetBtn = document.getElementById('cheatsheet-btn');
 const cheatsheetOverlay = document.getElementById('cheatsheet-overlay');
 const cheatsheetBody = document.getElementById('cheatsheet-body');
+const updateBar = document.getElementById('update-bar');
+const updateBarFill = document.getElementById('update-bar-fill');
+let updateBarResetTimer = null;
+const releaseNotesOverlay = document.getElementById('release-notes-overlay');
+const releaseNotesBody = document.getElementById('release-notes-body');
+const releaseNotesDismiss = document.getElementById('release-notes-dismiss');
+let releaseNotesOpen = false;
+// Versions to announce once the moment is right, and the flag that decides when
+// it isn't: the popup must never land on top of someone mid-sentence.
+let pendingReleaseNotes = null;
+let hasTypedThisSession = false;
 
 // ── Initialisation ───────────────────────
 
@@ -280,6 +296,7 @@ async function init() {
   render();
   focusEditor();
   bindEvents();
+  checkReleaseNotes();
 }
 
 // ── Theme ────────────────────────────────
@@ -2337,6 +2354,150 @@ function showToast(message, action = null, extraClass = null, duration = null) {
   toastTimer = setTimeout(() => { toastEl.className = ''; }, ms);
 }
 
+// ── Release notes ────────────────────────
+// The notes ship inside the build that introduces them, so a build always knows
+// about every version up to its own — being several versions behind just means
+// several sections. Nothing is fetched; changelog.json is inlined by esbuild.
+
+const RELEASE_NOTES_MAX_VERSIONS = 5;
+
+// Numeric semver compare so 0.3.10 sorts above 0.3.9 (a string compare doesn't).
+function compareVersions(a, b) {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff) return diff < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+// Every documented version in (previous, current], newest first.
+function releaseNotesBetween(previous, current) {
+  return Object.keys(changelog)
+    .filter((v) => compareVersions(v, previous) > 0 && compareVersions(v, current) <= 0)
+    .sort((a, b) => compareVersions(b, a));
+}
+
+function renderReleaseNotes(versions) {
+  releaseNotesBody.innerHTML = '';
+  const shown = versions.slice(0, RELEASE_NOTES_MAX_VERSIONS);
+
+  for (const version of shown) {
+    const entry = changelog[version] || {};
+    const section = document.createElement('div');
+    section.className = 'rn-version';
+
+    const title = document.createElement('div');
+    title.className = 'rn-version-title';
+    title.textContent = `v${version}`;
+    if (entry.date) {
+      const date = document.createElement('span');
+      date.className = 'rn-version-date';
+      date.textContent = entry.date;
+      title.appendChild(date);
+    }
+    section.appendChild(title);
+
+    for (const [label, items] of [['New', entry.added], ['Fixed', entry.fixed]]) {
+      if (!Array.isArray(items) || !items.length) continue;
+      const group = document.createElement('div');
+      group.className = 'rn-group';
+      const groupLabel = document.createElement('div');
+      groupLabel.className = 'rn-group-label';
+      groupLabel.textContent = label;
+      group.appendChild(groupLabel);
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'rn-item';
+        row.appendChild(document.createElement('span')).textContent = item;
+        group.appendChild(row);
+      }
+      section.appendChild(group);
+    }
+
+    releaseNotesBody.appendChild(section);
+  }
+
+  const hidden = versions.length - shown.length;
+  if (hidden > 0) {
+    const earlier = document.createElement('div');
+    earlier.className = 'rn-earlier';
+    earlier.textContent = `…plus ${hidden} earlier update${hidden === 1 ? '' : 's'}`;
+    releaseNotesBody.appendChild(earlier);
+  }
+}
+
+function openReleaseNotes(versions) {
+  releaseNotesOpen = true;
+  renderReleaseNotes(versions);
+  releaseNotesOverlay.classList.add('visible');
+  // Take the caret out of the note so keystrokes can't leak into it while an
+  // overlay the user didn't ask for is up.
+  releaseNotesDismiss.focus();
+}
+
+function closeReleaseNotes() {
+  releaseNotesOpen = false;
+  releaseNotesOverlay.classList.remove('visible');
+  focusEditor();
+}
+
+// Fires on launch, or on the next summon if the window wasn't visible yet.
+// Skipped once the user starts typing — they'll get it next time around.
+function maybeShowReleaseNotes() {
+  if (!pendingReleaseNotes || releaseNotesOpen) return;
+  if (hasTypedThisSession) return;
+  if (searchOpen || settingsOpen || cheatsheetOpen) return;
+  if (document.hidden) return;
+  const { versions, version } = pendingReleaseNotes;
+  pendingReleaseNotes = null;
+  // Recorded here rather than at check time: notes the user never actually saw
+  // (because they were typing) have to survive until a session that shows them.
+  settingsApi.set('last_seen_version', version);
+  openReleaseNotes(versions);
+}
+
+async function checkReleaseNotes() {
+  const [version, lastSeen] = await Promise.all([
+    window.aside.app.getVersion(),
+    settingsApi.get('last_seen_version'),
+  ]);
+  if (typeof version !== 'string') return;
+
+  // No stored version means either a fresh install or an upgrade from before
+  // this feature existed. Neither deserves a changelog — record and stay quiet.
+  if (!lastSeen) {
+    settingsApi.set('last_seen_version', version);
+    return;
+  }
+  if (compareVersions(lastSeen, version) >= 0) return;
+
+  const versions = releaseNotesBetween(lastSeen, version);
+  if (!versions.length) {
+    // Version bumped with nothing worth announcing — catch up silently.
+    settingsApi.set('last_seen_version', version);
+    return;
+  }
+  pendingReleaseNotes = { versions, version };
+  maybeShowReleaseNotes();
+}
+
+// ── Update download progress ─────────────
+
+function setUpdateProgress(percent) {
+  const pct = Math.max(0, Math.min(100, Number(percent) || 0));
+  updateBar.classList.add('visible');
+  updateBarFill.style.width = pct + '%';
+}
+
+function hideUpdateProgress() {
+  clearTimeout(updateBarResetTimer);
+  updateBar.classList.remove('visible');
+  // Reset the fill only after the fade-out, so it never snaps back on screen.
+  updateBarResetTimer = setTimeout(() => { updateBarFill.style.width = '0'; }, 300);
+}
+
 // ── Pomodoro Timer ───────────────────────
 
 function playTimerRing() {
@@ -2500,6 +2661,8 @@ function deletedNoteLabel(n) {
 
 async function renderDeletedList() {
   const rows = await notesApi.getDeleted();
+  clearTimeout(pendingPurgeTimer); // rebuilt rows lose any armed state
+  pendingPurgeId = null;
   deletedList.innerHTML = '';
   if (!Array.isArray(rows) || !rows.length) {
     const empty = document.createElement('div');
@@ -2531,7 +2694,39 @@ async function renderDeletedList() {
       renderDeletedList();
       showToast(`restored "${deletedNoteLabel(n)}"`);
     };
-    row.append(label, age, btn);
+    // Permanent delete — irreversible, so it takes a second click to confirm,
+    // same 3s window as the titled-note delete in the main view.
+    const purge = document.createElement('button');
+    purge.className = 'purge-btn';
+    purge.textContent = '×';
+    purge.title = 'Delete permanently';
+    purge.onclick = async () => {
+      if (pendingPurgeId !== n.id) {
+        // Arming a different row disarms the previous one.
+        clearTimeout(pendingPurgeTimer);
+        deletedList.querySelectorAll('.purge-btn.armed')
+          .forEach((b) => b.classList.remove('armed'));
+        pendingPurgeId = n.id;
+        purge.classList.add('armed');
+        pendingPurgeTimer = setTimeout(() => {
+          pendingPurgeId = null;
+          purge.classList.remove('armed');
+        }, 3000);
+        showToast('click × again to delete permanently');
+        return;
+      }
+      clearTimeout(pendingPurgeTimer);
+      pendingPurgeId = null;
+      const res = await notesApi.purge(n.id);
+      if (res && res.error) {
+        showToast(res.error);
+        return;
+      }
+      renderDeletedList();
+      showToast(`deleted "${deletedNoteLabel(n)}" for good`);
+    };
+
+    row.append(label, age, btn, purge);
     deletedList.appendChild(row);
   }
 }
@@ -2805,6 +3000,10 @@ function bindEvents() {
   cheatsheetBtn.addEventListener('click', () => {
     cheatsheetOpen ? closeCheatSheet() : openCheatSheet();
   });
+  releaseNotesDismiss.addEventListener('click', closeReleaseNotes);
+  releaseNotesOverlay.addEventListener('click', (e) => {
+    if (e.target === releaseNotesOverlay) closeReleaseNotes();
+  });
   cheatsheetOverlay.addEventListener('click', (e) => {
     if (e.target === cheatsheetOverlay) closeCheatSheet();
   });
@@ -2849,6 +3048,7 @@ function bindEvents() {
   });
 
   editor.addEventListener('input', (e) => {
+    hasTypedThisSession = true; // suppresses the release-notes popup for this session
     if (e.isComposing) {
       debouncedSave();
       return;
@@ -3355,6 +3555,16 @@ function bindEvents() {
       return;
     }
 
+    // Swallows every key while up — it opened on its own, so nothing typed at
+    // that moment was meant for the note underneath.
+    if (releaseNotesOpen) {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
+        closeReleaseNotes();
+      }
+      return;
+    }
+
     if (cheatsheetOpen) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -3462,6 +3672,7 @@ function bindEvents() {
   });
 
   window.addEventListener('focus', () => {
+    if (releaseNotesOpen) return; // the dismiss button owns focus while it's up
     focusEditor();
   });
 
@@ -3496,6 +3707,7 @@ function bindEvents() {
     if (window.aside.window.onShown) {
       window.aside.window.onShown(() => {
         revealApp();
+        maybeShowReleaseNotes(); // window may have been hidden when the check ran
       });
     }
     if (window.aside.window.onHidden) {
@@ -3537,12 +3749,36 @@ function bindEvents() {
 
     if (window.aside.updates && window.aside.updates.onReady) {
       window.aside.updates.onReady((_event, version) => {
+        // Let the bar visibly land on 100% before it retracts.
+        setUpdateProgress(100);
+        setTimeout(hideUpdateProgress, 700);
         showToast(`Aside ${version} downloaded`, {
           text: 'restart to update',
           onClick: () => window.aside.updates.install(),
           duration: 15000,
         });
       });
+    }
+    if (window.aside.updates && window.aside.updates.onDownloading) {
+      window.aside.updates.onDownloading((_event, version) => {
+        setUpdateProgress(0);
+        showToast(`downloading Aside ${version} — keep Aside open`, null, null, 6000);
+      });
+    }
+    if (window.aside.updates && window.aside.updates.onProgress) {
+      window.aside.updates.onProgress((_event, percent) => setUpdateProgress(percent));
+    }
+    if (window.aside.updates && window.aside.updates.onFailed) {
+      // Silent, like every other update error — just retract the bar.
+      window.aside.updates.onFailed(() => hideUpdateProgress());
+    }
+    if (window.aside.updates && window.aside.updates.getState) {
+      // The launch check can start downloading before these listeners exist.
+      window.aside.updates.getState()
+        .then((state) => {
+          if (state && state.status === 'downloading') setUpdateProgress(state.percent);
+        })
+        .catch(() => {}); // dev builds have no updater, so no handler
     }
   }
 }

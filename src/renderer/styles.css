@@ -647,6 +647,40 @@ body.light #controls #cheatsheet-btn:hover .kb-space {
   overflow-y: auto;
 }
 
+/* Sleek scrollbar — the one place in the app a scrollbar stays visible, since
+   the results list needs an affordance that more matches exist below. Hairline
+   thumb on a bare track; the 2px transparent border insets it to 4px. */
+#search-results::-webkit-scrollbar {
+  width: 8px;
+}
+
+#search-results::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#search-results::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text) 15%, transparent);
+  background-clip: content-box;
+  border: 2px solid transparent;
+  border-radius: 99px;
+}
+
+#search-results:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text) 28%, transparent);
+}
+
+#search-results::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text) 42%, transparent);
+}
+
+#search-container.compact #search-results::-webkit-scrollbar {
+  width: 6px;
+}
+
+#search-container.compact #search-results::-webkit-scrollbar-thumb {
+  border-width: 1px;
+}
+
 #search-results:empty {
   display: none;
 }
@@ -1385,6 +1419,39 @@ code.md-code {
 
 /* ── Toast ─────────────────────────────── */
 
+/* ── Update download progress ──────────── */
+
+/* Hairline bar along the window's bottom edge while an update downloads: quiet,
+   continuous proof that the app is doing something and shouldn't be closed. */
+#update-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--dur) ease, visibility 0s linear var(--dur);
+  z-index: 45;
+}
+
+#update-bar.visible {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--dur) ease;
+}
+
+#update-bar-fill {
+  width: 0;
+  height: 100%;
+  background: var(--secondary);
+  border-radius: 0 2px 2px 0;
+  box-shadow: 0 0 8px 1px color-mix(in srgb, var(--secondary) 55%, transparent);
+  transition: width 300ms ease;
+}
+
 #toast {
   position: absolute;
   bottom: 44px;
@@ -1462,6 +1529,141 @@ code.md-code {
 }
 
 /* ── Shortcut cheat sheet ──────────────── */
+
+/* ── Release notes ─────────────────────── */
+
+/* Same glass treatment as the cheat sheet, but it opens itself once after an
+   update, so it owns focus (dismiss button) instead of leaving the caret live. */
+#release-notes-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.05);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 32;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) ease;
+}
+
+#release-notes-overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#release-notes-panel {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(16px) saturate(1.2);
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  border-radius: var(--r-md);
+  padding: 22px 20px 18px;
+  width: min(360px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  box-shadow: var(--shadow-panel), var(--glass-highlight);
+  transform: translateY(10px) scale(0.98);
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+
+#release-notes-panel::-webkit-scrollbar {
+  display: none;
+}
+
+#release-notes-overlay.visible #release-notes-panel {
+  transform: translateY(0) scale(1);
+}
+
+.rn-version {
+  margin-bottom: 16px;
+}
+
+.rn-version-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding-bottom: 5px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--grid-line);
+}
+
+.rn-version-date {
+  float: right;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-dim);
+}
+
+.rn-group {
+  margin-bottom: 8px;
+}
+
+.rn-group:last-child {
+  margin-bottom: 0;
+}
+
+.rn-group-label {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: var(--control-hover);
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-bottom: 5px;
+  display: inline-block;
+}
+
+.rn-item {
+  display: flex;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  margin-bottom: 3px;
+}
+
+.rn-item::before {
+  content: '•';
+  color: var(--secondary);
+  flex-shrink: 0;
+}
+
+.rn-earlier {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-dim);
+  margin-bottom: 16px;
+}
+
+#release-notes-dismiss {
+  display: block;
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid var(--control-hover);
+  color: var(--text-dim);
+  border-radius: 4px;
+  padding: 4px 12px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+#release-notes-dismiss:hover,
+#release-notes-dismiss:focus-visible {
+  border-color: var(--secondary);
+  color: var(--secondary);
+  outline: none;
+}
 
 #cheatsheet-overlay {
   position: absolute;
@@ -2334,6 +2536,44 @@ body.light .theme-thumb {
 .restore-btn:hover {
   border-color: var(--secondary);
   color: var(--secondary);
+}
+
+/* Permanent delete — a muted red × that only fully saturates on hover, so it
+   reads as available without competing with Restore; solid red once armed for
+   the confirming second click. */
+.purge-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--accent-danger);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.5;
+  cursor: pointer;
+  transition: opacity 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.deleted-row:hover .purge-btn {
+  opacity: 0.75;
+}
+
+.deleted-row .purge-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--accent-danger) 14%, transparent);
+}
+
+.deleted-row .purge-btn.armed {
+  opacity: 1;
+  color: #fff;
+  background: var(--accent-danger);
 }
 
 .deleted-empty {

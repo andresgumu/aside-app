@@ -1,0 +1,13 @@
+{
+  "0.3.5": {
+    "date": "2026-07-24",
+    "added": [
+      "Permanently delete a note from Settings → Data → Recently Deleted — the red × next to Restore, for when you don't want to wait out the 30-day window",
+      "A progress bar along the bottom edge while an update downloads, so you know to leave Aside open until it finishes",
+      "This popup — a short summary of what changed after each update"
+    ],
+    "fixed": [
+      "The Ctrl+F results list now has a slim scrollbar that matches the app instead of the default Windows one"
+    ]
+  }
+}

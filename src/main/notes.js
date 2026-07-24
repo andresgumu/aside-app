@@ -205,6 +205,17 @@ function getDeletedNotes() {
     .all();
 }
 
+// Hard-delete a single soft-deleted note ahead of the 30-day purge. Scoped to
+// deleted_at IS NOT NULL so a live note can never be destroyed through this path.
+function purgeNote(id) {
+  const result = getDb()
+    .prepare('DELETE FROM notes WHERE id = ? AND deleted_at IS NOT NULL')
+    .run(id);
+
+  if (result.changes === 0) return { error: 'note not found' };
+  return { success: true };
+}
+
 function restoreNote(id) {
   const db = getDb();
   const existing = getAllNotes();
@@ -237,4 +248,5 @@ module.exports = {
   purgeOldDeletedNotes,
   getDeletedNotes,
   restoreNote,
+  purgeNote,
 };
