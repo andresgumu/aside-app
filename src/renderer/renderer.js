@@ -1,4 +1,5 @@
 import changelog from './changelog.json';
+import katex from 'katex';
 
 const { notes: notesApi, settings: settingsApi } = window.aside;
 
@@ -439,6 +440,8 @@ function buildCheatSheet() {
       ['Bold / italic', '**text** / *text*'],
       ['Strikethrough', '~~text~~'],
       ['Inline code', '`text`'],
+      ['Math', '$x^2$'],
+      ['Display math', '$$\\int_0^1$$'],
     ]],
   ];
 }
@@ -874,7 +877,14 @@ function navigateToResult(result) {
 
 function highlightTextInEditor(text) {
   const lowerText = text.toLowerCase();
-  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  // Skip inside rendered formulas: their text nodes are KaTeX's positioned
+  // glyphs, and wrapping one in a <mark> would break the layout — then
+  // normalize() on cleanup would merge nodes KaTeX still expects to be separate.
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement && n.parentElement.closest('.md-math'))
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT,
+  });
   let node;
 
   while ((node = walker.nextNode())) {
@@ -943,6 +953,7 @@ function render() {
     notesApi.updateContent(note.id, note.content);
   }
   editor.innerHTML = contentToHtml(note.content);
+  hydrateMath(editor);
   renderNoteTimestamp(note);
   updateIndicator(currentIndex);
   applyTint(note.tint || null);
@@ -958,8 +969,24 @@ function updateIndicator(index) {
 
 function updateWordCount() {
   if (!showWordCount) return;
-  const words = (editor.textContent.replace(/​/g, ' ').trim().match(/\S+/g) || []).length;
+  const words = (wordCountText().replace(/​/g, ' ').trim().match(/\S+/g) || []).length;
   wordCountEl.textContent = `${words} word${words === 1 ? '' : 's'}`;
+}
+
+// editor.textContent would count every glyph KaTeX lays out separately, so a
+// single formula could read as a dozen words. Each rendered formula counts as one.
+function wordCountText() {
+  if (!editor.querySelector('.md-math')) return editor.textContent;
+  let out = '';
+  (function walk(node) {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) out += child.textContent;
+      else if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      else if (child.classList.contains('md-math')) out += ' math ';
+      else walk(child);
+    }
+  })(editor);
+  return out;
 }
 
 function applyWordCountVisibility() {
@@ -1137,17 +1164,105 @@ function esc(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function escAttr(s) {
+  return esc(s).replace(/"/g, '&quot;');
+}
+
+// ── LaTeX math ────────────────────────────
+// Math is stored as plain "$tex$" / "$$tex$$" text like every other markdown
+// construct, so notes stay portable and searchable. A formula the caret is not
+// inside renders as one atomic contenteditable=false span carrying its source in
+// data-tex (the same trick a.md-link uses for data-url); the caret steps over it
+// in a single arrow press and the serializers rebuild the source from that
+// attribute. See renderMathRegions() for the fold/unfold rule.
+
+const mathCache = new Map();
+
+// KaTeX HTML for one expression, or null if it doesn't typeset. Rendering is
+// memoized because normalizeCurrentLine re-renders the caret's line on every
+// keystroke — without this, KaTeX would re-run for every unchanged formula.
+//
+// output:'html' drops KaTeX's parallel MathML subtree. That matters beyond size:
+// the MathML duplicates every symbol as text, which would double the word count
+// and create phantom matches for the search highlighter.
+function renderMath(tex, displayMode) {
+  const key = `${displayMode ? 'B' : 'I'}|${tex}`;
+  if (mathCache.has(key)) return mathCache.get(key);
+  let html = null;
+  try {
+    html = katex.renderToString(tex, {
+      displayMode,
+      throwOnError: true,
+      output: 'html',
+      strict: false,
+    });
+  } catch {
+    html = null; // invalid or half-typed — caller falls back to plain text
+  }
+  mathCache.set(key, html);
+  return html;
+}
+
+// A folded formula: empty on purpose. renderLineFromText runs inside string
+// building, but the KaTeX markup is only attached later by hydrateMath() — that
+// split is what lets lineNeedsRender compare lines without diffing KaTeX's
+// output against the browser's re-serialization of it.
+function mathPlaceholder(tex, displayMode) {
+  const cls = displayMode ? 'md-math md-math-block' : 'md-math';
+  return `<span class="${cls}" data-tex="${escAttr(tex)}" contenteditable="false"></span>`;
+}
+
+// The editable form, shown while the caret is inside the formula. The delimiters
+// are ordinary text in muted spans (not .md-marker spans) so they stay visible,
+// stay editable, and need no special case in the serializers.
+function mathSource(tex, displayMode) {
+  const d = displayMode ? '$$' : '$';
+  return `<span class="md-math-src"><span class="md-math-d">${d}</span>`
+    + esc(tex) + `<span class="md-math-d">${d}</span></span>`;
+}
+
+// Canonical text for a folded formula. Both serializers route through this so a
+// round-trip can never depend on what KaTeX happened to render.
+function mathToText(el) {
+  const tex = el.getAttribute('data-tex') || '';
+  return el.classList.contains('md-math-block') ? `$$${tex}$$` : `$${tex}$`;
+}
+
+// Fill in every placeholder left by renderLineFromText. Falls back to the plain
+// source text when KaTeX rejects the expression, so invalid math simply reads as
+// what was typed instead of showing an error.
+function hydrateMath(container) {
+  if (!container) return;
+  for (const el of container.querySelectorAll('.md-math')) {
+    if (el.firstChild) continue;
+    const tex = el.getAttribute('data-tex') || '';
+    const block = el.classList.contains('md-math-block');
+    const html = renderMath(tex, block);
+    if (html !== null) {
+      el.innerHTML = html;
+    } else {
+      const d = block ? '$$' : '$';
+      el.textContent = d + tex + d;
+      el.classList.add('md-math-raw');
+    }
+  }
+}
+
 // ── Cursor offset helpers ─────────────────
+
+// Placed in the DOM to find where the caret lands in the serialized text, then
+// removed. A private-use codepoint so it can never collide with note content.
+const CARET_SENTINEL = '\uE000';
 
 function getCursorOffset() {
   const sel = window.getSelection();
   if (!sel.rangeCount) return 0;
   const range = sel.getRangeAt(0);
-  const marker = document.createTextNode('\uE000');
+  const marker = document.createTextNode(CARET_SENTINEL);
   range.insertNode(marker);
 
   const content = htmlToContent();
-  const offset = content.indexOf('\uE000');
+  const offset = content.indexOf(CARET_SENTINEL);
 
   marker.parentNode.removeChild(marker);
   editor.normalize();
@@ -1228,6 +1343,19 @@ function setCursorOffset(target) {
         }
         outLen += url.length;
         if (url) lastChar = url[url.length - 1];
+
+      } else if (child.classList && child.classList.contains('md-math')) {
+        // A folded formula counts as its full "$tex$" source but is atomic, so a
+        // target landing inside it resolves to just after the span. Positions
+        // strictly inside only ever exist while it is unfolded, and an unfolded
+        // formula is plain text handled by the branches above.
+        const raw = mathToText(child);
+        if (outLen + raw.length >= target) {
+          rangeInfo = { node: child.parentNode, offset: Array.from(child.parentNode.childNodes).indexOf(child) + 1 };
+          return;
+        }
+        outLen += raw.length;
+        lastChar = '$';
 
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
@@ -1395,10 +1523,38 @@ function removePrefixSafely(textNode, prefixMatch) {
 
 // ── Content ↔ HTML serialisation ─────────
 
-function renderInlineSpans(line) {
+// unfoldAt is the caret's offset within `line`, or null when the caret is not on
+// this line (a freshly loaded note, the incoming note of a slide, …). A "$…$"
+// region spanning [start, end) shows its editable source only while the caret is
+// strictly inside it — resting at either delimiter keeps it typeset, so finishing
+// the closing "$" folds the formula immediately and one arrow press reopens it.
+function renderInlineSpans(line, unfoldAt = null) {
   let i = 0;
   let html = '';
   while (i < line.length) {
+    // Escaped dollar: the backslash rides in a hidden marker span so the text
+    // round-trips as "\$" while only the "$" shows, and the caret treats the
+    // pair as one character (markers are already atomic in setCursorOffset).
+    if (line[i] === '\\' && line[i + 1] === '$') {
+      html += '<span class="md-esc"><span class="md-marker" contenteditable="false">\\</span>$</span>';
+      i += 2; continue;
+    }
+    // Inline math $…$ — must be tested before strike/bold/italic below, or
+    // subscripts and products ($a_1$, $a*b*c$) get eaten by those scanners.
+    if (line[i] === '$') {
+      const end = line.indexOf('$', i + 1);
+      // Pandoc's rule: no space just inside either delimiter, content non-empty.
+      // That is what keeps "I paid $5 and $10" plain text — the candidate content
+      // "5 and " ends in a space, so it is not math. Use \$ for a literal dollar.
+      if (end > i + 1 && line[i + 1] !== ' ' && line[end - 1] !== ' ') {
+        const tex = line.slice(i + 1, end);
+        const stop = end + 1;
+        html += (unfoldAt !== null && unfoldAt > i && unfoldAt < stop)
+          ? mathSource(tex, false)
+          : mathPlaceholder(tex, false);
+        i = stop; continue;
+      }
+    }
     // Checkbox [ ] or [x]
     if (line[i] === '[' && i + 2 < line.length && line[i + 2] === ']') {
       if (line[i + 1] === ' ') {
@@ -1477,22 +1633,34 @@ function renderInlineSpans(line) {
 // Render one line of canonical text to its display form. Shared by the full-note
 // renderer (contentToHtml) and the live per-line normalizer so a line always looks
 // the same whether it was just typed or loaded from the database.
-function renderLineFromText(line) {
+function renderLineFromText(line, unfoldAt = null) {
   let out = '';
   const trimmed = line.trim();
   let divClass = 'line';
 
   const bulletMatch = line.match(/^(\s*)-\s+/);
   const olMatch = line.match(/^(\d{1,3})\.\s+/);
+  const blockMathMatch = line.match(/^\$\$(.+)\$\$$/);
+
+  // Caret offset relative to the inline content, once a line prefix is stripped.
+  const rel = (prefixLen) => (unfoldAt === null ? null : unfoldAt - prefixLen);
 
   if (isTimerCommandLine(trimmed)) {
     out = `<span class="timer-command">${esc(line)}</span>`;
+  } else if (blockMathMatch) {
+    // Display math: a line that is nothing but $$…$$ renders centred, with the
+    // larger operators and fraction sizing KaTeX reserves for display mode.
+    divClass = 'line mathblock';
+    const tex = blockMathMatch[1];
+    out = (unfoldAt !== null && unfoldAt > 0 && unfoldAt < line.length)
+      ? mathSource(tex, true)
+      : mathPlaceholder(tex, true);
   } else if (line.startsWith('# ')) {
     divClass = 'line heading-1';
-    out = renderInlineSpans(line.slice(2));
+    out = renderInlineSpans(line.slice(2), rel(2));
   } else if (line.startsWith('## ')) {
     divClass = 'line heading-2';
-    out = renderInlineSpans(line.slice(3));
+    out = renderInlineSpans(line.slice(3), rel(3));
   } else if (bulletMatch) {
     const spaces = bulletMatch[1].length;
     let level = 1;
@@ -1501,23 +1669,25 @@ function renderLineFromText(line) {
 
     divClass = `line bullet bullet-${level}`;
     const prefix = bulletMatch[0];
-    out = renderInlineSpans(line.slice(prefix.length));
+    out = renderInlineSpans(line.slice(prefix.length), rel(prefix.length));
   } else if (olMatch) {
     // Numbered list: the "N." renders as an atomic marker span (like checkbox
     // boxes) followed by a zwsp landing spot for the caret.
     divClass = 'line olist';
     out = `<span class="ol-num" contenteditable="false">${olMatch[1]}.</span>​`
-      + renderInlineSpans(line.slice(olMatch[0].length));
+      + renderInlineSpans(line.slice(olMatch[0].length), rel(olMatch[0].length));
   } else {
-    out = renderInlineSpans(line);
+    out = renderInlineSpans(line, unfoldAt);
   }
 
   if (!out) out = '<br>';
   // Lines that start/end with a formatted element get a zero-width landing spot so
   // the caret can sit outside the element on the same line (otherwise → at the end
   // of a trailing code span jumps to the next line).
-  if (/^<(strong|em|b|i|code|s|del)\b/.test(out)) out = '\u200B' + out;
-  if (/<\/(strong|em|b|i|code|s|del)>$/.test(out)) out += '\u200B';
+  // Folded math is atomic in the same way, so it needs landing spots too —
+  // without them the caret cannot rest after a formula that ends the line.
+  if (/^<(strong|em|b|i|code|s|del)\b/.test(out) || /^<span class="md-math[" ]/.test(out)) out = '\u200B' + out;
+  if (/<\/(strong|em|b|i|code|s|del)>$/.test(out) || /<span class="md-math[" ][^>]*><\/span>$/.test(out)) out += '\u200B';
   return { className: divClass, html: out };
 }
 
@@ -1576,6 +1746,11 @@ function htmlToContent() {
       } else if (child.classList && child.classList.contains('md-link')) {
         // Link chips display "link" but serialize as their full URL.
         out += child.getAttribute('data-url') || '';
+      } else if (child.classList && child.classList.contains('md-math')) {
+        // Must come before the generic element case below: that one recurses,
+        // and walking KaTeX's glyph spans would write their rendered text to the
+        // database instead of the source. Rebuild "$tex$" from data-tex only.
+        out += mathToText(child);
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isBlock = /^(DIV|P)$/.test(child.nodeName);
         let prefix = '';
@@ -1619,6 +1794,16 @@ function htmlToContent() {
 // Serialize a single line block back to canonical text (the inverse of
 // renderLineFromText): class-based prefixes plus inline content, with checkbox
 // spans as [ ]/[x] and marker-span text kept verbatim.
+function blockPrefix(block) {
+  const cl = block.classList;
+  if (cl.contains('heading-1')) return '# ';
+  if (cl.contains('heading-2')) return '## ';
+  if (cl.contains('bullet-1')) return '- ';
+  if (cl.contains('bullet-2')) return '  - ';
+  if (cl.contains('bullet-3')) return '    - ';
+  return '';
+}
+
 function blockToText(block) {
   let prefix = '';
   const cl = block.classList;
@@ -1641,6 +1826,8 @@ function blockToText(block) {
         s += child.textContent + ' ';
       } else if (child.classList && child.classList.contains('md-link')) {
         s += child.getAttribute('data-url') || '';
+      } else if (child.classList && child.classList.contains('md-math')) {
+        s += mathToText(child);
       } else if (child.nodeType === Node.ELEMENT_NODE) {
         const isFmt = /^(B|STRONG|I|EM|S|DEL)$/.test(child.nodeName);
         const emitTag = isFmt && !(child.querySelector && child.querySelector('.md-marker'));
@@ -1661,38 +1848,149 @@ function lineNeedsRender(block, className, html) {
     .replace(/\u200B/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/ class="caret-in"/g, '');
-  return block.className !== className || canon(block.innerHTML) !== canon(html);
+  return block.className !== className || lineSignature(block, canon) !== canon(html);
 }
 
-function normalizeBlock(block) {
-  const { className, html } = renderLineFromText(blockToText(block));
+// The block's markup with every formula emptied, matching the placeholders that
+// renderLineFromText emits. Comparing hydrated KaTeX markup directly would never
+// match — the browser re-serializes it differently than katex.renderToString
+// produced it — so the line would be torn down and rebuilt on every keystroke.
+function lineSignature(block, canon) {
+  if (!block.querySelector('.md-math')) return canon(block.innerHTML);
+  const clone = block.cloneNode(true);
+  for (const el of clone.querySelectorAll('.md-math')) {
+    el.innerHTML = '';
+    el.classList.remove('md-math-raw');
+  }
+  return canon(clone.innerHTML);
+}
+
+function normalizeBlock(block, unfoldAt = null) {
+  const { className, html } = renderLineFromText(blockToText(block), unfoldAt);
   if (!lineNeedsRender(block, className, html)) return false;
   block.className = className;
   block.innerHTML = html;
+  hydrateMath(block);
   return true;
+}
+
+// The caret's offset within one line's canonical text, or null if the caret is not
+// in this block. Tells renderLineFromText which formula, if any, to leave unfolded.
+//
+// Deliberately read-only, unlike getCursorOffset's sentinel trick: this runs on
+// every caret move, and selectionchange is dispatched asynchronously, so a version
+// that touched the DOM would keep re-triggering itself. Counts the same units
+// blockToText emits, so the two always agree.
+function caretOffsetInBlock(block) {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return null;
+  const range = sel.getRangeAt(0);
+  const cNode = range.startContainer;
+  const cOff = range.startOffset;
+  if (cNode !== block && !block.contains(cNode)) return null;
+
+  let len = blockPrefix(block).length;
+  let found = null;
+
+  (function walk(node) {
+    if (found !== null) return;
+    const kids = Array.from(node.childNodes);
+    for (let i = 0; i < kids.length; i++) {
+      if (found !== null) return;
+      // Caret expressed as an index between children of this element.
+      if (node === cNode && cOff === i) { found = len; return; }
+
+      const child = kids[i];
+      if (child.nodeType === Node.TEXT_NODE && child === cNode) {
+        found = len + child.textContent.slice(0, cOff).replace(/​/g, '').length;
+        return;
+      }
+      if (child.nodeType === Node.ELEMENT_NODE && !isAtomicNode(child) && child.contains(cNode)) {
+        walk(child);
+        continue;
+      }
+      len += nodeTextLength(child);
+    }
+    if (found === null && node === cNode && cOff === kids.length) found = len;
+  })(block);
+
+  return found;
+}
+
+// Nodes the caret can never sit inside: they serialize as a fixed string.
+function isAtomicNode(node) {
+  return !!(node.classList && (
+    node.classList.contains('cb') ||
+    node.classList.contains('ol-num') ||
+    node.classList.contains('md-link') ||
+    node.classList.contains('md-math')
+  ));
+}
+
+// Canonical text length of one node, counting the same units blockToText emits.
+function nodeTextLength(node) {
+  if (node.nodeType === Node.TEXT_NODE) {
+    return node.textContent.replace(/​/g, '').length;
+  }
+  if (node.nodeName === 'BR') return 0;
+  if (node.classList && node.classList.contains('cb')) return 3;
+  if (node.classList && node.classList.contains('ol-num')) return node.textContent.length + 1;
+  if (node.classList && node.classList.contains('md-link')) {
+    return (node.getAttribute('data-url') || '').length;
+  }
+  if (node.classList && node.classList.contains('md-math')) return mathToText(node).length;
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    let n = 0;
+    for (const c of node.childNodes) n += nodeTextLength(c);
+    return n;
+  }
+  return 0;
+}
+
+// Offset of a line's first character within the whole-note canonical text, so a
+// per-line offset can be handed to the editor-wide setCursorOffset.
+function blockStartOffset(block) {
+  let n = 0;
+  for (const b of editor.children) {
+    if (b === block) return n;
+    n += blockToText(b).length + 1; // + the newline between lines
+  }
+  return n;
+}
+
+// The block under the caret, or null.
+function caretBlock() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return null;
+  let block = sel.anchorNode;
+  if (!block) return null;
+  if (block.nodeType === Node.TEXT_NODE) block = block.parentElement;
+  if (!block || block === editor || !editor.contains(block)) return null;
+  while (block.parentElement && block.parentElement !== editor) {
+    block = block.parentElement;
+  }
+  if (block === editor || block.nodeType !== Node.ELEMENT_NODE) return null;
+  return block;
 }
 
 // Re-render the line under the caret if its text now parses differently (a marker
 // pair was completed or broken, a timer command matched, …), keeping the caret in
 // place. Runs on every input but bails on a cheap string compare when idle.
 function normalizeCurrentLine() {
-  const sel = window.getSelection();
-  if (!sel.rangeCount) return;
-  let block = sel.anchorNode;
+  const block = caretBlock();
   if (!block) return;
-  if (block.nodeType === Node.TEXT_NODE) block = block.parentElement;
-  if (!block || block === editor || !editor.contains(block)) return;
-  while (block.parentElement && block.parentElement !== editor) {
-    block = block.parentElement;
-  }
-  if (block === editor || block.nodeType !== Node.ELEMENT_NODE) return;
 
-  const { className, html } = renderLineFromText(blockToText(block));
+  // Resolve the unfold point before comparing: the DOM holds unfolded source
+  // while the caret is inside a formula, so a folded rendering would always look
+  // different and would fold the formula out from under the caret.
+  const unfoldAt = caretOffsetInBlock(block);
+  const { className, html } = renderLineFromText(blockToText(block), unfoldAt);
   if (!lineNeedsRender(block, className, html)) return;
 
   const offset = getCursorOffset();
   block.className = className;
   block.innerHTML = html;
+  hydrateMath(block);
   setCursorOffset(offset);
 
   // A caret that landed just past an empty formatted pair (a fresh ``, ****,
@@ -2039,10 +2337,168 @@ function handleSelectionChange() {
   fixCaretDeadZone();
   skipZwspForward();
   updateCaretFormatReveal();
+  updateMathFold();
   const sel = window.getSelection();
   if (sel.rangeCount && sel.isCollapsed && editor.contains(sel.anchorNode)) {
     lastCaretPos = { node: sel.anchorNode, offset: sel.anchorOffset };
   }
+}
+
+// Fold and unfold formulas as the caret moves. Typing is already covered by
+// normalizeCurrentLine on input; this is what handles pure caret motion — arrowing
+// into a formula must open it, and arrowing out or leaving the line must close it.
+let lastMathBlock = null;
+let inMathFold = false;
+function updateMathFold() {
+  // getCursorOffset and normalizeBlock both mutate the DOM, which fires
+  // selectionchange again — without this guard the first arrow press recurses.
+  if (inMathFold) return;
+
+  const block = caretBlock();
+  if (block === lastMathBlock && !blockHasMath(block)) return;
+
+  inMathFold = true;
+  try {
+    foldOtherMathBlock(block);
+    if (block && blockHasMath(block)) normalizeCurrentLine();
+    // Runs after folding: arrowing past a display formula's closing "$$" folds it
+    // and leaves the caret on that line, which is exactly the position to bounce.
+    if (redirectCaretOffMathBlock()) debouncedSave();
+  } finally {
+    lastMathBlock = caretBlock();
+    inMathFold = false;
+  }
+}
+
+// A display-math line is atomic. The only caret position it offers is inside the
+// formula source while it is being edited — the rest of the line is the formula
+// itself plus its padding, and text typed there would run into the "$$" and break
+// the line back apart into inline math with stray delimiters. Bounce the caret to
+// a neighbouring line instead, which is also what makes arrowing out of a display
+// formula land on the next line ready to keep writing.
+function redirectCaretOffMathBlock() {
+  const block = caretBlock();
+  if (!block || !block.classList.contains('mathblock')) return false;
+
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return false;
+  const n = sel.anchorNode;
+  const el = n && n.nodeType === Node.TEXT_NODE ? n.parentElement : n;
+  if (el && el.closest && el.closest('.md-math-src')) return false; // editing it
+
+  const forward = caretMovingForward();
+  const target = landingLineFor(block, forward);
+  const base = blockStartOffset(target);
+  setCursorOffset(forward ? base : base + blockToText(target).length);
+  return true;
+}
+
+// True when the caret is travelling down/right. Compares the previous caret
+// position against the current one — the same lastCaretPos signal, and the same
+// comparePoint test, that fixCaretDeadZone uses to infer direction of travel.
+// Comparing against the line instead would misread the common case of editing a
+// formula and then arrowing out of it, where both positions are on that line.
+function caretMovingForward() {
+  const sel = window.getSelection();
+  if (!sel.rangeCount) return true;
+  if (!lastCaretPos || !lastCaretPos.node || !lastCaretPos.node.isConnected) return true;
+  try {
+    // 1 means the previous position is after the caret, i.e. moving backwards.
+    return sel.getRangeAt(0).comparePoint(lastCaretPos.node, lastCaretPos.offset) !== 1;
+  } catch {
+    return true; // different roots — treat as moving forward
+  }
+}
+
+// The ordinary line to put the caret on, creating one if the note has none there
+// (a display formula at the very end, or two of them back to back).
+function landingLineFor(block, forward) {
+  const neighbour = forward ? block.nextElementSibling : block.previousElementSibling;
+  if (neighbour && !neighbour.classList.contains('mathblock')) return neighbour;
+  const line = document.createElement('div');
+  line.className = 'line';
+  line.appendChild(document.createElement('br'));
+  editor.insertBefore(line, forward ? block.nextSibling : block);
+  return line;
+}
+
+// Re-fold the last line that had a formula open, unless it is the one being moved
+// to. Its subtree is not where the caret is going, so rewriting it cannot disturb
+// the selection.
+function foldOtherMathBlock(block) {
+  const prev = lastMathBlock;
+  if (!prev || prev === block) return;
+  if (!prev.isConnected || !editor.contains(prev)) return;
+  if (!blockHasMath(prev)) return;
+  normalizeBlock(prev);
+}
+
+// Cheap gate so lines without math never pay for any of the above.
+function blockHasMath(block) {
+  if (!block) return false;
+  if (block.querySelector('.md-math, .md-math-src')) return true;
+  return block.textContent.includes('$');
+}
+
+// Where each folded formula sits in the line's canonical text.
+function mathRegions(block) {
+  const out = [];
+  let n = blockPrefix(block).length;
+  (function walk(node) {
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.ELEMENT_NODE && child.classList.contains('md-math')) {
+        const len = mathToText(child).length;
+        out.push({ start: n, end: n + len, el: child });
+        n += len;
+      } else if (child.nodeType === Node.ELEMENT_NODE && !isAtomicNode(child)) {
+        walk(child);
+      } else {
+        n += nodeTextLength(child);
+      }
+    }
+  })(block);
+  return out;
+}
+
+// Re-render the line with the formula containing `inside` unfolded, and put the
+// caret there. Shared by the arrow keys and the click handler.
+function openMathAt(block, inside) {
+  // Fold whatever was open on another line first. Clicking a formula does not
+  // move the caret — it is contenteditable=false — so no selectionchange fires
+  // and updateMathFold never gets a chance to close the line being left. Without
+  // this, going straight from one formula to another leaves the first one open.
+  foldOtherMathBlock(block);
+
+  const start = blockStartOffset(block);
+  const { className, html } = renderLineFromText(blockToText(block), inside);
+  block.className = className;
+  block.innerHTML = html;
+  hydrateMath(block);
+  setCursorOffset(start + inside);
+  lastMathBlock = block;
+}
+
+// A folded formula has no caret positions inside it — setCursorOffset resolves
+// anything within one to just after it, and Chromium steps over the whole atom in
+// a single press. So arrowing into a formula has to be handled explicitly: one ←
+// from its right edge opens it at the end of its source, one → from its left edge
+// opens it at the start. Mirrors how the arrow keys enter a bold span.
+function handleMathArrow(e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return false;
+  if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return false;
+
+  const block = caretBlock();
+  if (!block || !block.querySelector('.md-math')) return false;
+  const off = caretOffsetInBlock(block);
+  if (off === null) return false;
+
+  const left = e.key === 'ArrowLeft';
+  const region = mathRegions(block).find((r) => (left ? off === r.end : off === r.start));
+  if (!region) return false;
+
+  e.preventDefault();
+  openMathAt(block, left ? region.end - 1 : region.start + 1);
+  return true;
 }
 
 // Deleting the visible content of a bold/italic/code span leaves an empty shell
@@ -2080,10 +2536,16 @@ function handleCheckboxTyping() {
 
   while (replaced) {
     replaced = false;
+    // Skip rendered formulas: their text nodes are KaTeX's glyphs, and turning a
+    // bracket pair inside one into a checkbox would corrupt the markup.
     const walker = document.createTreeWalker(
       editor,
       NodeFilter.SHOW_TEXT,
-      null
+      {
+        acceptNode: (n) => (n.parentElement && n.parentElement.closest('.md-math'))
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+      }
     );
     let node;
     while ((node = walker.nextNode())) {
@@ -2287,6 +2749,7 @@ function animateSlide(direction, newHtml, newTint, oldTint, onComplete) {
   const incoming = document.createElement('div');
   incoming.className = 'editor-incoming';
   incoming.innerHTML = newHtml;
+  hydrateMath(incoming);
 
   const enterFrom = direction === 1 ? '100%' : '-100%';
   const exitTo = direction === 1 ? '-100%' : '100%';
@@ -3047,6 +3510,22 @@ function bindEvents() {
     }
   });
 
+  // Clicking a formula opens it for editing. Chromium parks the caret at the edge
+  // of a contenteditable=false span, and an edge position deliberately keeps the
+  // formula folded — so nudge one character in and let the normal fold rule run.
+  editor.addEventListener('click', (e) => {
+    const math = e.target.closest('.md-math');
+    if (!math || !editor.contains(math)) return;
+    const block = math.closest('.line');
+    if (!block) return;
+    e.preventDefault();
+
+    const region = mathRegions(block).find((r) => r.el === math);
+    if (!region) return;
+    // One past the opening delimiter: strictly inside, so the formula unfolds.
+    openMathAt(block, region.start + 1);
+  });
+
   editor.addEventListener('input', (e) => {
     hasTypedThisSession = true; // suppresses the release-notes popup for this session
     if (e.isComposing) {
@@ -3133,6 +3612,11 @@ function bindEvents() {
       
       // Allow default tab behavior otherwise
     }
+
+    // Arrowing into a folded formula opens it (see handleMathArrow). Checked
+    // before the formatting-boundary logic below; the two never apply at once,
+    // since math is not in FMT_SELECTOR.
+    if (handleMathArrow(e)) return;
 
     // Arrow keys across formatting boundaries: native movement steps through the
     // invisible markers/zwsp one node at a time (dead keypresses). One ← from the

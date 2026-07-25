@@ -1,6 +1,6 @@
 {
   "name": "aside",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "description": "Lightweight, dynamic note dumping app for Windows 11",
   "main": "src/main/main.js",
   "scripts": {
@@ -28,6 +28,7 @@
       "src/renderer/index.html",
       "src/renderer/styles.css",
       "assets/fonts/**/*",
+      "assets/katex/**/*",
       "build/icon.ico",
       "package.json"
     ],
@@ -60,6 +61,7 @@
   "devDependencies": {
     "electron": "^34.2.0",
     "electron-builder": "^26.15.3",
-    "esbuild": "^0.27.4"
+    "esbuild": "^0.27.4",
+    "katex": "^0.18.1"
   }
 }

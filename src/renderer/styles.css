@@ -174,6 +174,16 @@ body.is-pinned #app::before {
   opacity: 0.55;
 }
 
+/* A soft glow only reads against a dark background — on the cream one it washes
+   out and the bar nearly disappears. Light mode gets the darker green, more
+   opacity, and a tighter shadow, so it reads as a defined line with a hint of
+   halo rather than a faint wash. */
+[data-theme="light"] body.is-pinned #app::before {
+  background: var(--tertiary);
+  box-shadow: 0 1px 6px 1px color-mix(in srgb, var(--tertiary) 60%, transparent);
+  opacity: 0.9;
+}
+
 /* ── Keyboard focus rings ──────────────── */
 /* Only show for keyboard users (:focus-visible), never on mouse click. The editor
    is intentionally excluded — a ring around the main writing surface is noise. */
@@ -1061,6 +1071,96 @@ code.md-code {
 
 [data-theme="light"] code.md-code {
   background: rgba(128, 128, 128, 0.1);
+}
+
+/* ── LaTeX math ────────────────────────── */
+
+/* A folded formula.
+   - inline-block so the caret treats it as one unit.
+   - white-space: nowrap cancels #editor's pre-wrap, which KaTeX's layout does
+     not expect. It must be set HERE and never on the descendants: KaTeX gives
+     .katex-base `white-space: nowrap; width: min-content`, and overriding that
+     collapses every base group to its narrowest width and stacks them
+     vertically (E / =mc / ² on three lines).
+   - No overflow clipping and no forced vertical-align: a formula legitimately
+     extends above and below the baseline, and KaTeX computes its own height and
+     depth so it sits on the text baseline correctly. Clipping it also moves the
+     inline-block's baseline to its bottom edge, which drops the caret and any
+     following text onto what looks like the next line. */
+#editor .md-math,
+.editor-incoming .md-math {
+  display: inline-block;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* KaTeX's own default is 1.21em, sized for a serif body font. Against Clash
+   Grotesk that reads slightly oversized, but math still wants to be a touch
+   larger than the surrounding text to stay legible at small note font sizes. */
+#editor .md-math .katex,
+.editor-incoming .md-math .katex {
+  font-size: 1.12em;
+}
+
+/* Math KaTeX could not typeset: shown as the plain source that was typed, never
+   as an error. Keeps half-finished commands from flashing red while typing. */
+#editor .md-math-raw,
+.editor-incoming .md-math-raw {
+  display: inline;
+  vertical-align: baseline;
+  line-height: inherit;
+}
+
+/* Display math: its own centred line. The formula stays an inline-block — making
+   it display:block would push the zero-width caret landing spots on either side
+   onto their own line boxes, which reads as a large empty gap above and below. */
+/* A display formula wider than the window scrolls rather than overflowing the
+   note. The scroll container is the line, not the formula span: overflow on an
+   inline-block moves its baseline to its bottom edge, which drops the caret onto
+   what looks like the next row. The scrollbar chrome is hidden the same way
+   #editor hides its own — left visible it renders a pair of Windows arrow
+   buttons under the formula. */
+/* The padding is the formula's breathing room. It is deliberately not a caret
+   target — redirectCaretOffMathBlock bounces any click that lands here onto a
+   neighbouring line, so text can never be typed into a display-math line and
+   break it back apart into inline math. */
+#editor .line.mathblock,
+.editor-incoming .line.mathblock {
+  text-align: center;
+  padding: 0.45em 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#editor .line.mathblock::-webkit-scrollbar,
+.editor-incoming .line.mathblock::-webkit-scrollbar {
+  display: none;
+}
+
+/* KaTeX's own 1em display margin is far too much inside a note; the line's own
+   padding provides the spacing instead. */
+#editor .line.mathblock .katex-display,
+.editor-incoming .line.mathblock .katex-display {
+  margin: 0;
+}
+
+/* The editable source, shown only while the caret is inside the formula. Sized
+   above 1em because Courier runs visually small next to Clash Grotesk, and this
+   is text being actively typed — it needs to stay comfortably readable. */
+#editor .md-math-src,
+.editor-incoming .md-math-src {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.95em;
+  font-weight: 700;
+  color: var(--code-color);
+}
+
+/* The $ delimiters: dimmed so the formula body reads as the content, but kept
+   visible (unlike .md-marker) because they are what you are editing. */
+.md-math-d {
+  opacity: 0.45;
+  user-select: none;
 }
 
 /* ── Checkbox spans ────────────────────── */

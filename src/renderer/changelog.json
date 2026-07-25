@@ -1,4 +1,14 @@
 {
+  "0.3.6": {
+    "date": "2026-07-24",
+    "added": [
+      "LaTeX math — wrap an expression in dollar signs like $E=mc^2$ and it typesets the moment you close it. Click or arrow back in to edit the source again; move away and it re-renders",
+      "Display equations — a line that is nothing but $$…$$ renders centred, with full-size integrals, sums, and fractions"
+    ],
+    "fixed": [
+      "The green pinned-window bar along the top edge is now clearly visible in light mode instead of washing out against the background"
+    ]
+  },
   "0.3.5": {
     "date": "2026-07-24",
     "added": [

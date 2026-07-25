@@ -21,6 +21,7 @@ press Alt+A anywhere to summon or dismiss this window. when it vanishes, your cu
 - wrap words in double asterisks for **bold**, single for *italic*, two tildes for ~~strikethrough~~, backticks for \`code\`
 - type a number and a period — like 1. — to start a numbered list that counts along with you
 - start a line with # or ## for headings
+- wrap math in dollar signs for $e^{i\\pi} + 1 = 0$ — it typesets as soon as you close it, and reopens for editing when you click or arrow back in. a line that is only $$…$$ becomes a centred equation
 
 ## timers
 type \`timer study\` on its own line and press Enter — a focus timer starts in the footer. \`timer stop\` ends it, \`timer pause\` and \`timer resume\` work too. durations, breaks, and your own custom timers live in settings.

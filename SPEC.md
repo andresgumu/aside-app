@@ -9,6 +9,7 @@
 - **Framework:** Electron
 - **Storage:** SQLite (local, single-file)
 - **Font:** Clash Grotesk (bundled from Fontshare)
+- **Math:** KaTeX (bundled; stylesheet and woff2 fonts copied from `node_modules` into `assets/katex/` by `esbuild.config.js`, so they can never drift from the bundled library — the directory is a build artifact, not committed)
 - **Platform:** Windows 11
 
 ---
@@ -40,7 +41,7 @@
 1. Multi-user scalability (migrate from SQLite to PostgreSQL, auth, cloud sync)
 2. First-launch tutorial/onboarding flow
 3. Drag-to-reorder notes
-4. Math & variable evaluation — auto-evaluating expressions and note-scoped variables (removed from P1 scope July 2026; revisit if useful)
+4. Math & variable **evaluation** — auto-evaluating expressions and note-scoped variables (removed from P1 scope July 2026; revisit if useful). Distinct from LaTeX **typesetting**, which shipped July 2026 — see P1 Feature Spec 7.
 
 ---
 
@@ -183,7 +184,7 @@ Durations are editable and custom timers are managed in **Settings → Timer Cus
 
 ### 4. Inline Code & Live Markdown Markers
 
-> Math and variable evaluation were removed from this milestone (July 2026) — tried, but not useful enough day-to-day. The idea lives on in P2.
+> Math and variable *evaluation* were removed from this milestone (July 2026) — tried, but not useful enough day-to-day. The idea lives on in P2. LaTeX *typesetting* is a separate feature and did ship — see spec 7 below.
 
 #### Inline Code
 
@@ -229,6 +230,74 @@ Durations are editable and custom timers are managed in **Settings → Timer Cus
 - Clicking a result navigates to that note and scrolls to / highlights the match
 - The results list scrolls past ~220px with a **minimal 4px hairline scrollbar** (8px track, transparent, thumb inset via a transparent border; 6px/3px in compact mode) that darkens on list hover and again on thumb hover. Scrollbars are hidden everywhere else in the app — this one stays visible as the affordance that more results exist below (July 2026)
 
+### 7. LaTeX Math (July 2026)
+
+Typesetting only — rendering notation, not evaluating it. Powered by KaTeX, bundled
+locally (no network, no TeX install).
+
+#### Syntax
+
+- Inline: `$E=mc^2$` renders within the sentence
+- Display: a line that is **only** `$$…$$` renders centred on its own line, in KaTeX
+  display mode (full-size integrals, sums, fractions). Single-line only
+- A formula is recognised only when the closing `$` is on the same line, the content
+  is non-empty, and there is no space just inside either delimiter — so
+  `I paid $5 and $10` stays plain text. `\$` forces a literal dollar sign
+
+#### Fold / unfold behavior
+
+- A formula renders as typeset math whenever the caret is **not strictly inside** it
+- Typing the closing `$` leaves the caret *at* the delimiter, not inside it, so the
+  formula typesets the instant it is complete
+- The caret can rest at either delimiter with the formula still typeset
+- **Opening it again:** one `←` from its right edge, one `→` from its left edge, or a
+  click. The caret lands just inside — at the end of the source coming from the right,
+  at the start coming from the left. A folded formula is a single atom with no interior
+  caret positions, so this is an explicit keydown interception (`handleMathArrow`),
+  mirroring how `←` enters a bold span
+- Arrowing past either delimiter closes it again
+- Only the formula the caret is inside unfolds — other formulas on the same line stay
+  typeset
+- **At most one formula is ever open.** Going straight from one to another closes the
+  first, whether they share a line or not. Clicking a formula does not move the caret
+  (it is `contenteditable="false"`), so no `selectionchange` fires — `openMathAt` folds
+  the previously open line itself rather than relying on the caret-driven pass
+- While unfolded, the source shows in bold monospace with the `$` delimiters dimmed
+
+#### Display-math lines are atomic
+
+A `$$…$$` line offers no caret position except inside the formula source while it is
+being edited. The rest of the line — the formula and the padding above and below it —
+bounces the caret to a neighbouring line (`redirectCaretOffMathBlock`). Without this,
+the caret could rest at the end of the line and typing would run past the closing
+`$$`, so the line no longer matched the block pattern and collapsed back into inline
+math with the stray delimiters visible.
+
+Consequences, all intended:
+
+- Arrowing or clicking out of a display formula lands on the next line, ready to type
+- A display formula at the end of the note gets an empty line created below it, so
+  there is somewhere to continue writing
+- Two display formulas back to back get an empty line created between them
+- Direction of travel comes from `lastCaretPos`, the same signal `fixCaretDeadZone`
+  uses — compared against the *current* caret, not the line, so editing a formula and
+  then arrowing out of it reads as forward motion rather than backward
+- Invalid or half-typed LaTeX simply displays as the plain text that was typed. There
+  is no error state — commands are incomplete for most of the time they are being typed
+
+#### Implementation notes
+
+- Stored as plain `$…$` text like every other markdown construct, so notes stay
+  portable and `.md` export and `Ctrl+F` search work unchanged
+- A folded formula is one atomic `contenteditable="false"` span carrying its source in
+  `data-tex`, the same pattern `a.md-link` uses for `data-url`; the caret steps over it
+  in a single arrow press
+- KaTeX renders with `output: 'html'` (no MathML) and is memoized by source string, so
+  the per-keystroke line re-render never re-typesets an unchanged formula
+- `lineNeedsRender` compares lines with formulas emptied out, so KaTeX's markup never
+  enters the diff — otherwise the browser's re-serialization would never match and
+  every keystroke would rebuild the line
+
 ---
 
 ## Shipped Additions (beyond the original spec)
@@ -248,13 +317,14 @@ Features implemented along the way. **Rule: whenever a new feature ships, docume
 - **Numbered lists** — `1. ` + space starts a list; the number renders as a green atomic marker with hanging indent, Enter auto-continues with the next number (Enter on an empty numbered line exits), backspace after the number strips it. No auto-renumbering on reorder (July 2026)
 - **Empty marker pairs render** — typing `` `` ``, `****`, or `~~~~` renders the empty formatted area with the caret placed inside it, so "type markers, then fill in" works; ArrowRight exits past the closing marker (July 2026)
 - **Word count** — live count bottom-left in the footer; Window & Controls toggle (`show_word_count`, default on) (July 2026)
+- **LaTeX math** — `$…$` inline and `$$…$$` display, typeset live by bundled KaTeX. A formula renders whenever the caret is not strictly inside it, so the closing `$` typesets it immediately and one `←` (or a click) reopens the source. Stored as plain `$…$` text; each formula counts as one word. Full behavior in P1 Feature Spec 7 (July 2026)
 
 ### Window & hotkeys
 - **9 position presets** — 4 corners, center, left/right half, left/right third (spec originally had 4)
 - **Per-preset global hotkeys** — bind a global shortcut to any position preset
 - **Quick action hotkeys** — global shortcuts for Quick Settings, Quick Pin, Next Note, Previous Note
 - **Hotkey clear buttons** — a small × next to bound preset shortcuts removes the binding; the global toggle can never be unbound (always has a key, default `Alt+A`)
-- **Pin** — keeps the window visible on focus loss and fully opaque (`Ctrl+Shift+P` in-app)
+- **Pin** — keeps the window visible on focus loss and fully opaque (`Ctrl+Shift+P` in-app). A green bar along the top edge marks the pinned state; light mode uses the darker `--tertiary` green at higher opacity with a tighter glow, since a soft halo only reads against a dark background (July 2026)
 - **Ctrl+drag** — hold Ctrl and drag anywhere to reposition the window; choosing a preset clears the custom position
 - **Taskbar padding toggle** — extra bottom offset above the taskbar
 - **Launch on startup toggle** — registers/unregisters the app to start with Windows (default on). Packaged builds only; the login-item path is pre-quoted because Electron writes the Run registry value unquoted, which silently broke startup for install paths containing spaces (fixed July 2026)
