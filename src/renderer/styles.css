@@ -1808,6 +1808,48 @@ code.md-code {
   transform: translateY(0) scale(1);
 }
 
+/* Tab strip. Negative margins pull it out to the panel's edges so its own
+   padding stands in for the panel's, which lets it stick to the top while the
+   long LaTeX list scrolls underneath it. */
+#cheatsheet-tabs {
+  position: sticky;
+  /* -22px, not 0: the sticky offset resolves against the panel's content box,
+     so top:0 would pin the strip one padding-top below the panel's edge and let
+     rows scroll into the gap above it. */
+  top: -22px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  margin: -22px -20px 14px;
+  padding: 22px 20px 10px;
+  /* Opaque, unlike the panel around it: rows scrolling under the strip must not
+     ghost through it. */
+  background: var(--bg);
+  border-bottom: 1px solid var(--grid-line);
+}
+
+.cheatsheet-tab {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: transparent;
+  border: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.cheatsheet-tab:hover {
+  background: var(--control-hover);
+}
+
+.cheatsheet-tab.active {
+  background: var(--control-hover);
+  color: var(--text);
+}
+
 .cs-section {
   margin-bottom: 16px;
 }
@@ -1853,6 +1895,35 @@ code.md-code {
   border-radius: 4px;
   padding: 2px 7px;
   white-space: nowrap;
+}
+
+/* LaTeX rows: typeset symbol, name, then the command that produces it. */
+.cs-tex-row {
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.cs-tex-symbol {
+  flex-shrink: 0;
+  min-width: 34px;
+  color: var(--text);
+  line-height: 1;
+}
+
+.cs-tex-symbol .katex {
+  font-size: 1.05em;
+}
+
+.cs-tex-cmds {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+
+.cs-tex-cmd {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
 }
 
 /* ── Settings overlay ──────────────────── */

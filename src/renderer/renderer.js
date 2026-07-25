@@ -67,6 +67,7 @@ let appOpacity = 85;
 let backgroundPattern = 'dots';
 let settingsOpen = false;
 let cheatsheetOpen = false;
+let cheatsheetSheet = 'shortcuts'; // which tab of the cheat sheet is showing
 let showWordCount = true;
 let recordingHotkey = false;
 let recordingPreset = null; // null if global, else the preset name
@@ -226,6 +227,8 @@ const wordCountEl = document.getElementById('word-count');
 const wordCountSwitch = document.getElementById('word-count-switch');
 const cheatsheetBtn = document.getElementById('cheatsheet-btn');
 const cheatsheetOverlay = document.getElementById('cheatsheet-overlay');
+const cheatsheetPanel = document.getElementById('cheatsheet-panel');
+const cheatsheetTabs = document.getElementById('cheatsheet-tabs');
 const cheatsheetBody = document.getElementById('cheatsheet-body');
 const updateBar = document.getElementById('update-bar');
 const updateBarFill = document.getElementById('update-bar-fill');
@@ -446,15 +449,92 @@ function buildCheatSheet() {
   ];
 }
 
-function renderCheatSheet() {
-  cheatsheetBody.innerHTML = '';
+// The LaTeX tab. Each row is [name, preview, commands]: the preview is typeset
+// with the same KaTeX path the editor uses, so what you see here is exactly what
+// the command produces in a note. Commands is a list because some symbols have
+// more than one spelling (\le and \leq render identically).
+const LATEX_SHEET = [
+  ['Structure', [
+    ['Fraction', '\\frac{a}{b}', ['\\frac{a}{b}']],
+    ['Superscript (exponent)', 'a^b', ['a^b']],
+    ['Subscript', 'a_b', ['a_b']],
+    ['Square root', '\\sqrt{x}', ['\\sqrt{x}']],
+    ['Nth root', '\\sqrt[n]{x}', ['\\sqrt[n]{x}']],
+    ['Summation', '\\sum_{i=1}^{n}', ['\\sum_{i=1}^{n}']],
+    ['Definite integral', '\\int_{a}^{b}', ['\\int_{a}^{b}']],
+    ['Limit', '\\lim_{x \\to \\infty}', ['\\lim_{x \\to \\infty}']],
+    ['Partial derivative', '\\partial', ['\\partial']],
+  ]],
+  ['Logic', [
+    ['For all', '\\forall', ['\\forall']],
+    ['There exists', '\\exists', ['\\exists']],
+    ['Not', '\\neg', ['\\neg', '\\sim']],
+    ['And', '\\land', ['\\land']],
+    ['Or', '\\lor', ['\\lor']],
+    ['Implies', '\\implies', ['\\implies']],
+    ['If and only if', '\\iff', ['\\iff']],
+  ]],
+  ['Sets', [
+    ['Element of', '\\in', ['\\in']],
+    ['Not an element of', '\\notin', ['\\notin']],
+    ['Proper subset', '\\subset', ['\\subset']],
+    ['Subset or equal to', '\\subseteq', ['\\subseteq']],
+    ['Union', '\\cup', ['\\cup']],
+    ['Intersection', '\\cap', ['\\cap']],
+    ['Empty set', '\\emptyset', ['\\emptyset']],
+    ['Empty set (variant)', '\\varnothing', ['\\varnothing']],
+  ]],
+  ['Relations & operators', [
+    ['Not equal to', '\\neq', ['\\neq']],
+    ['Less than or equal to', '\\le', ['\\le', '\\leq']],
+    ['Greater than or equal to', '\\ge', ['\\ge', '\\geq']],
+    ['Approximately equal to', '\\approx', ['\\approx']],
+    ['Identical / congruent', '\\equiv', ['\\equiv']],
+    ['Multiplication cross', '\\times', ['\\times']],
+    ['Division sign', '\\div', ['\\div']],
+    ['Plus-minus', '\\pm', ['\\pm']],
+    ['Minus-plus', '\\mp', ['\\mp']],
+    ['Centered dot', '\\cdot', ['\\cdot']],
+  ]],
+  ['Greek — lowercase', [
+    ['Alpha', '\\alpha', ['\\alpha']],
+    ['Beta', '\\beta', ['\\beta']],
+    ['Gamma', '\\gamma', ['\\gamma']],
+    ['Delta', '\\delta', ['\\delta']],
+    ['Epsilon', '\\epsilon', ['\\epsilon']],
+    ['Epsilon (variant)', '\\varepsilon', ['\\varepsilon']],
+    ['Theta', '\\theta', ['\\theta']],
+    ['Theta (variant)', '\\vartheta', ['\\vartheta']],
+    ['Lambda', '\\lambda', ['\\lambda']],
+    ['Mu', '\\mu', ['\\mu']],
+    ['Pi', '\\pi', ['\\pi']],
+    ['Sigma', '\\sigma', ['\\sigma']],
+    ['Omega', '\\omega', ['\\omega']],
+  ]],
+  ['Greek — uppercase', [
+    ['Gamma', '\\Gamma', ['\\Gamma']],
+    ['Delta', '\\Delta', ['\\Delta']],
+    ['Theta', '\\Theta', ['\\Theta']],
+    ['Lambda', '\\Lambda', ['\\Lambda']],
+    ['Pi', '\\Pi', ['\\Pi']],
+    ['Sigma', '\\Sigma', ['\\Sigma']],
+    ['Omega', '\\Omega', ['\\Omega']],
+  ]],
+];
+
+function csSection(title) {
+  const sec = document.createElement('div');
+  sec.className = 'cs-section';
+  const heading = document.createElement('div');
+  heading.className = 'cs-section-title';
+  heading.textContent = title;
+  sec.appendChild(heading);
+  return sec;
+}
+
+function renderShortcutSheet() {
   for (const [title, rows] of buildCheatSheet()) {
-    const sec = document.createElement('div');
-    sec.className = 'cs-section';
-    const heading = document.createElement('div');
-    heading.className = 'cs-section-title';
-    heading.textContent = title;
-    sec.appendChild(heading);
+    const sec = csSection(title);
     for (const [label, keys] of rows) {
       const row = document.createElement('div');
       row.className = 'cs-row';
@@ -471,9 +551,58 @@ function renderCheatSheet() {
   }
 }
 
+function renderLatexSheet() {
+  for (const [title, rows] of LATEX_SHEET) {
+    const sec = csSection(title);
+    for (const [label, preview, commands] of rows) {
+      const row = document.createElement('div');
+      row.className = 'cs-row cs-tex-row';
+
+      const sym = document.createElement('span');
+      sym.className = 'cs-tex-symbol';
+      const html = renderMath(preview, false);
+      if (html) sym.innerHTML = html;
+      else sym.textContent = preview; // same fallback the editor uses
+
+      const l = document.createElement('span');
+      l.className = 'cs-label';
+      l.textContent = label;
+
+      const cmds = document.createElement('span');
+      cmds.className = 'cs-tex-cmds';
+      for (const cmd of commands) {
+        const c = document.createElement('span');
+        c.className = 'cs-keys cs-tex-cmd';
+        c.textContent = cmd;
+        cmds.appendChild(c);
+      }
+
+      row.append(sym, l, cmds);
+      sec.appendChild(row);
+    }
+    cheatsheetBody.appendChild(sec);
+  }
+}
+
+function renderCheatSheet() {
+  cheatsheetBody.innerHTML = '';
+  for (const tab of cheatsheetTabs.children) {
+    tab.classList.toggle('active', tab.dataset.sheet === cheatsheetSheet);
+  }
+  if (cheatsheetSheet === 'latex') renderLatexSheet();
+  else renderShortcutSheet();
+}
+
+function showCheatSheet(sheet) {
+  cheatsheetSheet = sheet;
+  renderCheatSheet();
+  cheatsheetPanel.scrollTop = 0; // each tab starts from its own top
+}
+
 function openCheatSheet() {
   cheatsheetOpen = true;
-  renderCheatSheet();
+  // Always opens on Shortcuts: the footer button is the shortcuts button.
+  showCheatSheet('shortcuts');
   cheatsheetOverlay.classList.add('visible');
 }
 
@@ -3469,6 +3598,11 @@ function bindEvents() {
   });
   cheatsheetOverlay.addEventListener('click', (e) => {
     if (e.target === cheatsheetOverlay) closeCheatSheet();
+  });
+  cheatsheetTabs.addEventListener('click', (e) => {
+    const tab = e.target.closest('.cheatsheet-tab');
+    if (!tab || tab.dataset.sheet === cheatsheetSheet) return;
+    showCheatSheet(tab.dataset.sheet);
   });
   for (const input of [newTimerName, newTimerMins]) {
     input.addEventListener('keydown', (e) => {

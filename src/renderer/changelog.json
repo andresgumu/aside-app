@@ -1,4 +1,11 @@
 {
+  "0.3.7": {
+    "date": "2026-07-24",
+    "added": [
+      "A LaTeX tab in the cheat sheet. The keyboard button now opens with Shortcuts and LaTeX tabs at the top",
+      "The LaTeX tab lists 54 commands, grouped by structure, logic, sets, operators, and Greek letters. Each row shows the symbol, its name, and the command that types it"
+    ]
+  },
   "0.3.6": {
     "date": "2026-07-24",
     "added": [
