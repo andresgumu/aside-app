@@ -1,5 +1,6 @@
 import changelog from './changelog.json';
 import katex from 'katex';
+import { tokenizeCodeLine, normalizeLang, detectLang, CODE_START_STATE } from './highlight.js';
 
 const { notes: notesApi, settings: settingsApi } = window.aside;
 
@@ -431,6 +432,7 @@ function buildCheatSheet() {
       ['Delete note', 'Ctrl+Shift+D'],
       ['Toggle theme', 'Ctrl+Shift+L'],
       ['Toggle pin', 'Ctrl+Shift+P'],
+      ['Insert code block', 'Ctrl+Shift+K'],
       ['Indent / outdent bullet', 'Tab / Shift+Tab'],
       ['Move the window', 'Ctrl+drag'],
     ]],
@@ -443,6 +445,7 @@ function buildCheatSheet() {
       ['Bold / italic', '**text** / *text*'],
       ['Strikethrough', '~~text~~'],
       ['Inline code', '`text`'],
+      ['Code block', '```cpp + Enter'],
       ['Math', '$x^2$'],
       ['Display math', '$$\\int_0^1$$'],
     ]],
@@ -1494,6 +1497,7 @@ function setCursorOffset(target) {
         else if (child.classList.contains('bullet-1')) prefix = '- ';
         else if (child.classList.contains('bullet-2')) prefix = '  - ';
         else if (child.classList.contains('bullet-3')) prefix = '    - ';
+        else if (child.classList.contains('code-open') || child.classList.contains('code-close')) prefix = '```';
 
         if (prefix) {
           if (outLen + prefix.length >= target) {
@@ -1650,6 +1654,357 @@ function removePrefixSafely(textNode, prefixMatch) {
   }
 }
 
+// ── Code blocks ───────────────────────────
+// A fenced block is N consecutive .line divs that only look like one block. The
+// editor's whole model is "one canonical line = one direct child of #editor" —
+// caret math, serialization and the slide animation all rely on it — so a
+// wrapper element around the block would break more than it bought. The shared
+// background, the rounded ends, the header chip and the fade are CSS on the
+// individual lines.
+//
+// The fence lines keep their ``` out of the DOM and in the class, exactly like
+// the "# " of a heading: blockPrefix() puts it back on serialization.
+
+const CODE_FENCE_OPEN = /^```(\w*)\s*$/;
+const CODE_FENCE_CLOSE = /^```\s*$/;
+
+// Rows kept sharp before the fade, in a window too narrow to read code in.
+const CODE_PREVIEW_ROWS = 5;
+
+// Folding a block that would only lose a line or two is pure annoyance, so a
+// block has to be meaningfully longer than the preview before it folds at all.
+const CODE_FOLD_MIN_ROWS = CODE_PREVIEW_ROWS + 3;
+
+// Below this width a code block cannot show a useful number of columns. Corner
+// presets are 24% of the screen, so this folds on 1080p and 1440p but not on a
+// 4K display, where that same preset is already ~920px wide.
+const codeCompactQuery = window.matchMedia('(max-width: 640px)');
+let compactCode = codeCompactQuery.matches;
+
+// The open-fence element of the block holding the caret. That block always
+// renders unfolded: blurring text while it is being edited is worse than not
+// folding it at all.
+let expandedCodeBlock = null;
+
+function isCodeElement(el) {
+  return !!el && (el.classList.contains('code-open')
+    || el.classList.contains('code-body')
+    || el.classList.contains('code-close'));
+}
+
+function editorHasCode() {
+  return !!editor.querySelector('.code-open, .code-body, .code-close');
+}
+
+// The open fence of the block containing `block`, or null when it is not in one.
+function openFenceFor(block) {
+  if (!isCodeElement(block)) return null;
+  if (block.classList.contains('code-open')) return block;
+  for (let p = block.previousElementSibling; p; p = p.previousElementSibling) {
+    if (p.classList.contains('code-open')) return p;
+  }
+  return null;
+}
+
+// Per-line code context for a whole note's lines; null for lines outside a
+// block. Each body line carries the tokenizer state it starts in, which is what
+// lets a /* … */ or a ''' … ''' span several lines that are rendered separately.
+//
+// An unterminated fence runs to the end of the note. That is what makes typing
+// ``` and then code work before the closing fence exists.
+function scanCodeBlocks(lines) {
+  const codes = new Array(lines.length).fill(null);
+  let i = 0;
+  while (i < lines.length) {
+    const open = lines[i].match(CODE_FENCE_OPEN);
+    if (!open) { i++; continue; }
+
+    let close = -1;
+    for (let j = i + 1; j < lines.length; j++) {
+      if (CODE_FENCE_CLOSE.test(lines[j])) { close = j; break; }
+    }
+    const bodyEnd = close === -1 ? lines.length : close;
+    const body = lines.slice(i + 1, bodyEnd);
+    const word = open[1];
+    // A fence with no language still colors, from a conservative guess. The
+    // guess never touches the text — only the class, so the note keeps exactly
+    // the fence the user typed.
+    const lang = normalizeLang(word) || (word ? '' : detectLang(body));
+    const shared = { lang, word, rows: body.length, blockStart: i };
+
+    codes[i] = { ...shared, role: 'open', row: -1 };
+    let state = CODE_START_STATE;
+    for (let k = i + 1; k < bodyEnd; k++) {
+      codes[k] = { ...shared, role: 'body', row: k - i - 1, state };
+      state = tokenizeCodeLine(lines[k], lang, state).state;
+    }
+    if (close !== -1) codes[close] = { ...shared, role: 'close', row: body.length };
+
+    i = bodyEnd + 1;
+  }
+  return codes;
+}
+
+// Decide which blocks render folded. Split out from the scan because folding
+// depends on the caret, which the string-only path (contentToHtml) cannot see.
+function markCodeFolds(codes, blocks = null) {
+  for (const ctx of codes) {
+    if (!ctx) continue;
+    const expanded = blocks ? blocks[ctx.blockStart] === expandedCodeBlock : false;
+    ctx.folded = compactCode && !expanded && ctx.rows >= CODE_FOLD_MIN_ROWS;
+  }
+}
+
+function codeFadeClass(row) {
+  if (row < CODE_PREVIEW_ROWS) return '';
+  if (row === CODE_PREVIEW_ROWS) return ' code-fade-1';
+  if (row === CODE_PREVIEW_ROWS + 1) return ' code-fade-2';
+  return ' code-hidden';
+}
+
+// One line of a code block → its class and markup. The copy button and the
+// "open wider" pill are empty spans that draw themselves from CSS, so neither
+// contributes a character to the canonical text.
+function renderCodeLine(line, ctx) {
+  const langClass = ` code-lang-${ctx.lang || 'none'}`;
+
+  if (ctx.role === 'open') {
+    const guessed = (!ctx.word && ctx.lang) ? ' code-guessed' : '';
+    return {
+      className: `line code-open${langClass}${guessed}`,
+      html: `${esc(ctx.word) || '​'}<span class="code-copy" contenteditable="false" title="Copy code"></span>`,
+    };
+  }
+
+  if (ctx.role === 'close') {
+    if (!ctx.folded) return { className: `line code-close${langClass}`, html: '<br>' };
+    return {
+      className: `line code-close code-peek${langClass}`,
+      html: `​<span class="code-peek-pill" contenteditable="false" data-rows="${ctx.rows}"></span>`,
+    };
+  }
+
+  const { html } = tokenizeCodeLine(line, ctx.lang, ctx.state);
+  return {
+    className: `line code-body${langClass}${ctx.folded ? codeFadeClass(ctx.row) : ''}`,
+    html: html || '<br>',
+  };
+}
+
+// Re-render every line that is (or has stopped being) part of a code block.
+// Blocks are kept consistent as a unit rather than line by line: adding a line
+// shifts the fade rows, and deleting a fence turns the lines below back into
+// prose. lineNeedsRender still skips whatever did not actually change.
+function syncCodeBlocks() {
+  const blocks = Array.from(editor.children);
+  const lines = blocks.map(blockToText);
+  const codes = scanCodeBlocks(lines);
+  markCodeFolds(codes, blocks);
+
+  const offset = getCursorOffset();
+  let changed = false;
+  for (let i = 0; i < blocks.length; i++) {
+    if (!codes[i] && !isCodeElement(blocks[i])) continue;
+    if (normalizeBlock(blocks[i], null, codes[i])) changed = true;
+  }
+  if (changed) setCursorOffset(offset);
+  return changed;
+}
+
+// Expand the block the caret moves into, collapse the one it leaves. Same shape
+// as updateMathFold: this is the pure caret-motion path, typing is covered by
+// normalizeCurrentLine.
+let inCodeFold = false;
+function updateCodeFold() {
+  if (inCodeFold) return;
+  const block = caretBlock();
+  if (editorHasCode()) resetCodeScroll(block);
+  const open = compactCode ? openFenceFor(block) : null;
+  if (open === expandedCodeBlock) return;
+  inCodeFold = true;
+  try {
+    expandedCodeBlock = open;
+    if (editorHasCode()) syncCodeBlocks();
+  } finally {
+    inCodeFold = false;
+  }
+}
+
+// The scan result for one block, for the key handlers that need to know where in
+// a code block the caret is. Null when the note has no code at all.
+function codeContextAt(block) {
+  const blocks = Array.from(editor.children);
+  const index = blocks.indexOf(block);
+  if (index === -1) return null;
+  const codes = scanCodeBlocks(blocks.map(blockToText));
+  return codes[index] ? { ctx: codes[index], codes, blocks, index } : null;
+}
+
+function caretToLineStart(line) {
+  const sel = window.getSelection();
+  const r = document.createRange();
+  const first = line.firstChild;
+  if (first && first.nodeType === Node.TEXT_NODE) r.setStart(first, first.length);
+  else r.setStart(line, 0);
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+}
+
+function newCodeLine(cls, lang) {
+  const el = document.createElement('div');
+  el.className = `line ${cls} code-lang-${lang || 'none'}`;
+  el.innerHTML = '<br>';
+  return el;
+}
+
+// How much whitespace the next line of code should start with: whatever this
+// line has, plus a step after the token that opens a scope.
+function nextIndentFor(text, lang) {
+  const lead = (text.match(/^[ \t]*/) || [''])[0];
+  const body = text.trim();
+  const opens = lang === 'python'
+    ? /:$/.test(body)
+    : /[{(]$/.test(body) || /\bbegin$/.test(body);
+  return lead + (opens ? '  ' : '');
+}
+
+// Enter inside a code block. Never falls through to the markdown, checklist or
+// timer handling below it — in here Enter only ever makes another line of code.
+function handleCodeEnter(block, info) {
+  const { ctx, codes } = info;
+
+  // On the closing fence, Enter leaves the block.
+  if (ctx.role === 'close') {
+    const after = document.createElement('div');
+    after.className = 'line';
+    after.innerHTML = '<br>';
+    block.after(after);
+    caretToLineStart(after);
+    ensureCursorVisible();
+    debouncedSave();
+    return;
+  }
+
+  // On the opening fence, Enter drops into the block — and closes it first if
+  // the fence is still unterminated. That is the whole "```cpp + Enter" gesture.
+  if (ctx.role === 'open') {
+    const hasClose = codes.some((c) => c && c.blockStart === ctx.blockStart && c.role === 'close');
+    const body = newCodeLine('code-body', ctx.lang);
+    block.after(body);
+    if (!hasClose) body.after(newCodeLine('code-close', ctx.lang));
+    caretToLineStart(body);
+    syncCodeBlocks();
+    ensureCursorVisible();
+    debouncedSave();
+    return;
+  }
+
+  // A body line: split at the caret and carry the indentation forward.
+  const sel = window.getSelection();
+  const range = sel.getRangeAt(0);
+  const after = document.createRange();
+  after.setStart(range.endContainer, range.endOffset);
+  after.setEnd(block, block.childNodes.length);
+  const tail = after.extractContents();
+
+  const line = newCodeLine('code-body', ctx.lang);
+  const indent = nextIndentFor(blockToText(block), ctx.lang);
+  line.innerHTML = '';
+  const lead = document.createTextNode(indent);
+  line.appendChild(lead);
+  if (tail.textContent.length) line.appendChild(tail);
+  block.after(line);
+
+  const r = document.createRange();
+  r.setStart(lead, lead.length);
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
+
+  syncCodeBlocks();
+  ensureCursorVisible();
+  debouncedSave();
+}
+
+// Ctrl+Shift+K: the same three lines the "```lang + Enter" gesture produces, for
+// when the caret is already where the block belongs. Lands on the header so the
+// language can be typed straight away; Enter or Down moves into the body.
+function insertCodeBlock() {
+  const block = caretBlock();
+  if (!block) return;
+
+  const open = newCodeLine('code-open', '');
+  open.innerHTML = '​<span class="code-copy" contenteditable="false" title="Copy code"></span>';
+  const body = newCodeLine('code-body', '');
+  const close = newCodeLine('code-close', '');
+
+  // An empty line becomes the block; a line with text keeps its content and the
+  // block goes below it.
+  if (!blockToText(block).trim()) block.replaceWith(open);
+  else block.after(open);
+  open.after(body);
+  body.after(close);
+
+  caretToLineStart(open);
+  syncCodeBlocks();
+  ensureCursorVisible();
+  debouncedSave();
+}
+
+// Typing the character that closes a scope on an otherwise blank line pulls that
+// line back one step, so the brace lands under the line that opened it.
+function dedentCodeLine() {
+  const block = caretBlock();
+  if (!block || !block.classList.contains('code-body')) return;
+  const text = blockToText(block);
+  if (!/^ {2,}[}\)\]]$/.test(text)) return;
+  const offset = getCursorOffset();
+  block.textContent = text.slice(2);
+  syncCodeBlocks();
+  setCursorOffset(Math.max(0, offset - 2));
+  debouncedSave();
+}
+
+// Tab inside a code block indents by two spaces instead of stepping a bullet.
+function handleCodeTab(block, shift) {
+  const offset = getCursorOffset();
+  const text = blockToText(block);
+  if (!shift) {
+    document.execCommand('insertText', false, '  ');
+    return;
+  }
+  const strip = text.startsWith('  ') ? 2 : (text.startsWith(' ') ? 1 : 0);
+  if (!strip) return;
+  block.textContent = text.slice(strip);
+  syncCodeBlocks();
+  setCursorOffset(Math.max(0, offset - strip));
+  debouncedSave();
+}
+
+// Typing past the right edge of a code line makes the browser scroll that line
+// (each one is its own scroll container, there being no wrapper to scroll). Put
+// every line the caret is not on back to column zero, so a block at rest always
+// reads as one aligned surface. Lines shorter than the box cannot scroll at all,
+// which is why mirroring the offset across the block is not an option.
+function resetCodeScroll(active) {
+  for (const line of editor.querySelectorAll('.code-body')) {
+    if (line !== active && line.scrollLeft) line.scrollLeft = 0;
+  }
+}
+
+// The canonical text of the block `el` belongs to, without its fences — what the
+// copy button puts on the clipboard.
+function codeBlockText(openEl) {
+  const out = [];
+  for (let p = openEl.nextElementSibling; p; p = p.nextElementSibling) {
+    if (p.classList.contains('code-close')) break;
+    if (!p.classList.contains('code-body')) break;
+    out.push(blockToText(p));
+  }
+  return out.join('\n');
+}
+
 // ── Content ↔ HTML serialisation ─────────
 
 // unfoldAt is the caret's offset within `line`, or null when the caret is not on
@@ -1762,7 +2117,11 @@ function renderInlineSpans(line, unfoldAt = null) {
 // Render one line of canonical text to its display form. Shared by the full-note
 // renderer (contentToHtml) and the live per-line normalizer so a line always looks
 // the same whether it was just typed or loaded from the database.
-function renderLineFromText(line, unfoldAt = null) {
+function renderLineFromText(line, unfoldAt = null, code = null) {
+  // Inside a code block nothing else applies: no markdown, no math, no timer
+  // commands. The text is code and is shown as typed.
+  if (code) return renderCodeLine(line, code);
+
   let out = '';
   const trimmed = line.trim();
   let divClass = 'line';
@@ -1822,8 +2181,11 @@ function renderLineFromText(line, unfoldAt = null) {
 
 function contentToHtml(text) {
   if (!text) return '<div class="line"><br></div>';
-  return text.split('\n').map(line => {
-    const { className, html } = renderLineFromText(line);
+  const lines = text.split('\n');
+  const codes = scanCodeBlocks(lines);
+  markCodeFolds(codes);
+  return lines.map((line, i) => {
+    const { className, html } = renderLineFromText(line, null, codes[i]);
     return `<div class="${className}">${html}</div>`;
   }).join('');
 }
@@ -1888,6 +2250,7 @@ function htmlToContent() {
         else if (child.classList.contains('bullet-1')) prefix = '- ';
         else if (child.classList.contains('bullet-2')) prefix = '  - ';
         else if (child.classList.contains('bullet-3')) prefix = '    - ';
+        else if (child.classList.contains('code-open') || child.classList.contains('code-close')) prefix = '```';
 
         if (prefix) out += prefix;
 
@@ -1930,6 +2293,7 @@ function blockPrefix(block) {
   if (cl.contains('bullet-1')) return '- ';
   if (cl.contains('bullet-2')) return '  - ';
   if (cl.contains('bullet-3')) return '    - ';
+  if (cl.contains('code-open') || cl.contains('code-close')) return '```';
   return '';
 }
 
@@ -1941,6 +2305,7 @@ function blockToText(block) {
   else if (cl.contains('bullet-1')) prefix = '- ';
   else if (cl.contains('bullet-2')) prefix = '  - ';
   else if (cl.contains('bullet-3')) prefix = '    - ';
+  else if (cl.contains('code-open') || cl.contains('code-close')) prefix = '```';
 
   let s = '';
   (function walk(node) {
@@ -1994,8 +2359,8 @@ function lineSignature(block, canon) {
   return canon(clone.innerHTML);
 }
 
-function normalizeBlock(block, unfoldAt = null) {
-  const { className, html } = renderLineFromText(blockToText(block), unfoldAt);
+function normalizeBlock(block, unfoldAt = null, code = null) {
+  const { className, html } = renderLineFromText(blockToText(block), unfoldAt, code);
   if (!lineNeedsRender(block, className, html)) return false;
   block.className = className;
   block.innerHTML = html;
@@ -2109,6 +2474,19 @@ function normalizeCurrentLine() {
   const block = caretBlock();
   if (!block) return;
 
+  // Code lines are rendered as part of their block, not on their own: one
+  // keystroke can change the language, the row count, or (by completing a
+  // fence) whether the lines below are code at all.
+  //
+  // The class is what makes this cheap. It is still on the line when a fence is
+  // being deleted (it is only rewritten by the re-render below), so leaving a
+  // block is caught by the same test as being in one — and a line that is
+  // neither pays nothing but a regex.
+  if (isCodeElement(block) || CODE_FENCE_OPEN.test(blockToText(block))) {
+    syncCodeBlocks();
+    if (isCodeElement(caretBlock())) return;
+  }
+
   // Resolve the unfold point before comparing: the DOM holds unfolded source
   // while the caret is inside a formula, so a folded rendering would always look
   // different and would fold the formula out from under the caret.
@@ -2149,9 +2527,12 @@ function normalizeCurrentLine() {
 // Normalize every line (multi-line paste lands formatted immediately).
 function normalizeAllLines() {
   const offset = getCursorOffset();
+  const blocks = Array.from(editor.children);
+  const codes = scanCodeBlocks(blocks.map(blockToText));
+  markCodeFolds(codes, blocks);
   let changed = false;
-  for (const child of Array.from(editor.children)) {
-    if (normalizeBlock(child)) changed = true;
+  for (let i = 0; i < blocks.length; i++) {
+    if (normalizeBlock(blocks[i], null, codes[i])) changed = true;
   }
   if (changed) setCursorOffset(offset);
 }
@@ -2467,6 +2848,7 @@ function handleSelectionChange() {
   skipZwspForward();
   updateCaretFormatReveal();
   updateMathFold();
+  updateCodeFold();
   const sel = window.getSelection();
   if (sel.rangeCount && sel.isCollapsed && editor.contains(sel.anchorNode)) {
     lastCaretPos = { node: sel.anchorNode, offset: sel.anchorOffset };
@@ -3660,6 +4042,34 @@ function bindEvents() {
     openMathAt(block, region.start + 1);
   });
 
+  // Code block controls. Both are contenteditable=false spans that draw
+  // themselves from CSS, so a click here never moves the caret into them.
+  editor.addEventListener('click', (e) => {
+    const copy = e.target.closest('.code-copy');
+    if (copy) {
+      e.preventDefault();
+      const open = openFenceFor(copy.closest('.line'));
+      if (open) {
+        navigator.clipboard.writeText(codeBlockText(open))
+          .then(() => showToast('code copied'))
+          .catch(() => showToast('could not copy'));
+      }
+      return;
+    }
+    const pill = e.target.closest('.code-peek-pill');
+    if (pill) {
+      e.preventDefault();
+      applyPosition('center'); // the widest preset that stays a note, not a window
+    }
+  });
+
+  // A preset change resizes the window, which is the only thing that can move a
+  // code block in or out of its folded form.
+  codeCompactQuery.addEventListener('change', (e) => {
+    compactCode = e.matches;
+    if (editorHasCode()) syncCodeBlocks();
+  });
+
   editor.addEventListener('input', (e) => {
     hasTypedThisSession = true; // suppresses the release-notes popup for this session
     if (e.isComposing) {
@@ -3668,11 +4078,16 @@ function bindEvents() {
     }
     if (e.inputType && e.inputType.startsWith('delete')) {
       cleanupEmptyFormats();
+      // Backspacing at the start of a fence line merges it into the line above,
+      // which leaves the caret on a plain line with an orphaned block below it.
+      // That is the one edit the cheap test in normalizeCurrentLine cannot see.
+      if (editorHasCode()) syncCodeBlocks();
     }
     rescueStrayCaretText();
     handleLineFormatting();
     handleCheckboxTyping();
     normalizeCurrentLine();
+    if (e.data && '})]'.includes(e.data)) dedentCodeLine();
     updateWordCount();
     debouncedSave();
     ensureCursorVisible();
@@ -3720,6 +4135,12 @@ function bindEvents() {
       if (blockContext && blockContext.nodeType === Node.TEXT_NODE) blockContext = blockContext.parentElement;
       const block = blockContext ? blockContext.closest('.line, DIV, P') : null;
       if (!block || block === editor) return;
+
+      if (isCodeElement(block) && !block.classList.contains('code-open')) {
+        e.preventDefault();
+        handleCodeTab(block, e.shiftKey);
+        return;
+      }
 
       if (block.classList.contains('bullet')) {
         e.preventDefault();
@@ -3908,6 +4329,16 @@ function bindEvents() {
 
       // Get text content of block for pattern matching (zwsp spacers excluded)
       const blockText = block.textContent.replace(/\u200B/g, '');
+
+      // Code blocks come first: a line of code that happens to read like a timer
+      // command or a bullet is still a line of code.
+      if (isCodeElement(block) || CODE_FENCE_OPEN.test(blockText)) {
+        const info = codeContextAt(block);
+        if (info) {
+          handleCodeEnter(block, info);
+          return;
+        }
+      }
 
       // Timer command check — commands come from the configurable timer list
       const trimmedCmd = blockText.trim();
@@ -4218,6 +4649,12 @@ function bindEvents() {
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'l') {
       e.preventDefault();
       toggleTheme();
+      return;
+    }
+
+    if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      insertCodeBlock();
       return;
     }
 

@@ -1,4 +1,14 @@
 {
+  "0.3.8": {
+    "date": "2026-07-24",
+    "added": [
+      "Code blocks. Type ```cpp and press Enter, or hit Ctrl+Shift+K, and you get a block ready to type or paste into",
+      "Syntax highlighting for C/C++, Python, Verilog and SystemVerilog. Leave the language off the fence and Aside guesses it from the code",
+      "Enter keeps your indentation and adds a step after an opening brace. Tab and Shift+Tab move by two spaces inside a block",
+      "A copy button on the block header copies the code without the fences",
+      "In a small corner window a long block fades out after a few lines, with an \"open wider\" pill that switches to the center position. Click into the block and it opens up in place"
+    ]
+  },
   "0.3.7": {
     "date": "2026-07-24",
     "added": [

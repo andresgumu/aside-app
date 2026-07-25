@@ -1163,6 +1163,230 @@ code.md-code {
   user-select: none;
 }
 
+/* ── Code blocks ───────────────────────── */
+
+/* A block is N sibling .line divs with a shared background; the rounded ends on
+   the two fence lines are what make them read as one card. There is no wrapper
+   element to hang the card on — one canonical line is always one direct child
+   of #editor, and the caret, serialization and slide animation all rely on it. */
+
+:root,
+[data-theme="dark"] {
+  --code-bg: color-mix(in srgb, var(--text) 6%, transparent);
+  --code-edge: color-mix(in srgb, var(--text) 10%, transparent);
+  /* Warm, muted token palette, chosen to sit on the cream-on-charcoal theme
+     rather than fight it. One cool hue (calls) keeps it readable. */
+  --t-kw: #EA6962;
+  --t-ty: #D8A657;
+  --t-str: #A9B665;
+  --t-num: #D3869B;
+  --t-fn: #7DAEA3;
+  --t-pre: #E78A4E;
+  --t-com: #93826F;
+}
+
+[data-theme="light"] {
+  --code-bg: color-mix(in srgb, var(--text) 5%, transparent);
+  --code-edge: color-mix(in srgb, var(--text) 12%, transparent);
+  --t-kw: #C14A4A;
+  --t-ty: #A96B0B;
+  --t-str: #6C782E;
+  --t-num: #945E80;
+  --t-fn: #3F6F58;
+  --t-pre: #B8541A;
+  --t-com: #8A7B68;
+}
+
+#editor .line.code-open,
+#editor .line.code-body,
+#editor .line.code-close,
+.editor-incoming .line.code-open,
+.editor-incoming .line.code-body,
+.editor-incoming .line.code-close {
+  background: var(--code-bg);
+  padding: 0 12px;
+}
+
+#editor .line.code-open,
+.editor-incoming .line.code-open {
+  position: relative;
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  padding-top: 9px;
+  padding-bottom: 3px;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  border-bottom: 1px solid var(--code-edge);
+  caret-color: var(--secondary);
+}
+
+/* No language on the fence: the header still names the block, from the guess the
+   scanner made. It is CSS content, never text, so the note keeps exactly the
+   fence that was typed. */
+#editor .code-open.code-guessed::before,
+.editor-incoming .code-open.code-guessed::before {
+  opacity: 0.6;
+  font-style: italic;
+}
+
+#editor .code-open.code-guessed.code-lang-none::before,
+.editor-incoming .code-open.code-guessed.code-lang-none::before { content: 'code'; }
+#editor .code-open.code-guessed.code-lang-cpp::before,
+.editor-incoming .code-open.code-guessed.code-lang-cpp::before { content: 'c++'; }
+#editor .code-open.code-guessed.code-lang-python::before,
+.editor-incoming .code-open.code-guessed.code-lang-python::before { content: 'python'; }
+#editor .code-open.code-guessed.code-lang-verilog::before,
+.editor-incoming .code-open.code-guessed.code-lang-verilog::before { content: 'verilog'; }
+
+#editor .line.code-body,
+.editor-incoming .line.code-body {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.86em;
+  font-weight: 600;
+  line-height: 1.55;
+  /* pre, not pre-wrap: column alignment is most of what makes code readable, so
+     a long line scrolls instead of folding. Each line is its own scroll
+     container (again, no wrapper), and resetCodeScroll() returns the inactive
+     ones to column zero so the block reads as one aligned surface at rest. */
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#editor .line.code-body::-webkit-scrollbar,
+.editor-incoming .line.code-body::-webkit-scrollbar {
+  display: none;
+}
+
+#editor .line.code-close,
+.editor-incoming .line.code-close {
+  font-size: 11px;
+  line-height: 1;
+  padding-top: 4px;
+  padding-bottom: 9px;
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  caret-color: var(--secondary);
+}
+
+/* Copy button: two offset sheets of paper, drawn in CSS. The strict CSP rules
+   out a data-URI mask, and an inline SVG would serialize into the note text. */
+#editor .code-copy,
+.editor-incoming .code-copy {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  width: 14px;
+  height: 15px;
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease, color var(--dur-fast) ease;
+  user-select: none;
+}
+
+#editor .line.code-open:hover .code-copy,
+.editor-incoming .line.code-open:hover .code-copy {
+  opacity: 1;
+}
+
+#editor .code-copy:hover,
+.editor-incoming .code-copy:hover {
+  color: var(--text);
+}
+
+#editor .code-copy::before,
+#editor .code-copy::after,
+.editor-incoming .code-copy::before,
+.editor-incoming .code-copy::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 10px;
+  border: 1.4px solid currentColor;
+  border-radius: 2px;
+}
+
+#editor .code-copy::before,
+.editor-incoming .code-copy::before {
+  left: 0;
+  bottom: 0;
+}
+
+#editor .code-copy::after,
+.editor-incoming .code-copy::after {
+  right: 0;
+  top: 0;
+  /* Opaque so the two sheets read as stacked rather than crossed. */
+  background: color-mix(in srgb, var(--bg) 100%, transparent);
+}
+
+/* Narrow window: the tail of the block fades out instead of eating the note.
+   The rows are chosen in JS (codeFadeClass) so the classes stay part of the
+   canonical render and never fight lineNeedsRender. */
+#editor .line.code-body.code-fade-1,
+.editor-incoming .line.code-body.code-fade-1 {
+  filter: blur(0.7px);
+  opacity: 0.5;
+}
+
+#editor .line.code-body.code-fade-2,
+.editor-incoming .line.code-body.code-fade-2 {
+  filter: blur(1.6px);
+  opacity: 0.26;
+}
+
+#editor .line.code-body.code-hidden,
+.editor-incoming .line.code-body.code-hidden {
+  display: none;
+}
+
+/* The pill sits on the closing fence, which is where the hidden rows end. */
+#editor .line.code-close.code-peek,
+.editor-incoming .line.code-close.code-peek {
+  line-height: 1.2;
+  padding-top: 2px;
+  padding-bottom: 10px;
+  text-align: center;
+}
+
+#editor .code-peek-pill,
+.editor-incoming .code-peek-pill {
+  display: inline-block;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-dim);
+  background: var(--control-hover);
+  border-radius: 999px;
+  padding: 3px 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
+}
+
+#editor .code-peek-pill::before,
+.editor-incoming .code-peek-pill::before {
+  content: '⤢ open wider · ' attr(data-rows) ' lines';
+}
+
+#editor .code-peek-pill:hover,
+.editor-incoming .code-peek-pill:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+/* Tokens */
+#editor .t-kw,  .editor-incoming .t-kw  { color: var(--t-kw); }
+#editor .t-ty,  .editor-incoming .t-ty  { color: var(--t-ty); }
+#editor .t-str, .editor-incoming .t-str { color: var(--t-str); }
+#editor .t-num, .editor-incoming .t-num { color: var(--t-num); }
+#editor .t-fn,  .editor-incoming .t-fn  { color: var(--t-fn); }
+#editor .t-pre, .editor-incoming .t-pre { color: var(--t-pre); }
+#editor .t-com, .editor-incoming .t-com { color: var(--t-com); font-style: italic; }
+
 /* ── Checkbox spans ────────────────────── */
 
 .cb {
