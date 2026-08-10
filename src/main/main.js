@@ -491,7 +491,7 @@ function setupAutoUpdate() {
 
 // ── Launch on startup (packaged builds only) ───
 // Electron writes the Run registry value unquoted on Windows, so a space in
-// the install path ("C:\Users\Andres Gumucio\...") breaks the launch command.
+// the install path ("C:\Users\First Last\...") breaks the launch command.
 // Pre-quoting the path ourselves is the documented workaround.
 function applyLoginItemSettings(openAtLogin) {
   if (!app.isPackaged) return; // never register the dev electron.exe

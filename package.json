@@ -13,7 +13,7 @@
     "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
   },
   "author": "Andres Gumucio",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "build": {
     "appId": "dev.setaside.aside",

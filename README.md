@@ -1,39 +1,40 @@
 # Aside
 
-**A lightweight, always-one-hotkey-away note dump for Windows 11.**
+**A note window that stays out of your way. Windows 11.**
 
-Press `Alt+A` anywhere — a small frameless window slides up from the corner of your screen, cursor already in the note. Dump the thought, press `Alt+A` again, and you're back in whatever you were doing. No app switching, no file naming, no friction.
+[setaside.dev](https://setaside.dev) · [Download](https://github.com/andresgumu/aside-releases/releases/latest)
 
-<!-- DEMO VIDEO: drag an .mp4 or .gif onto this line in the GitHub editor and it will embed automatically -->
+Press `Alt+A` anywhere and a small frameless window slides up from the corner, cursor already in the note. Type the thing. Press `Alt+A` again and you're back where you were, focus and all. No app to switch to, no file to name.
 
----
+It's built for thoughts that don't deserve a document. The phone number mid-call. The task that shows up while you're deep in something else. Notes here are meant to be temporary: dump it, do it, delete it.
 
-## Why
+## This is the source for the app you can download
 
-Sticky notes apps want to be seen; note-taking apps want you to organize. Aside wants to disappear. It's built for the in-between thoughts — the phone number mid-call, the task that arrives while you're deep in something else, the reading timer for a study session. Notes here are meant to be **temporary**: dump, act, delete.
+The installer on the [releases page](https://github.com/andresgumu/aside-releases/releases) is built from this repo. It isn't code-signed yet, so Windows SmartScreen will warn you the first time. If you'd rather not trust an unsigned binary, build it yourself from these files with the steps below.
 
 ## Features
 
 ### Capture
-- **Global hotkey toggle** (default `Alt+A`, rebindable) — summon or dismiss from anywhere, even over fullscreen apps. Focus lands directly in the note; dismissing returns focus to where you were.
-- **Up to 20 notes**, navigated like a carousel with `Ctrl+←` / `Ctrl+→`, two-finger touchpad swipes, or the hover table of contents. Smooth slide transitions between notes.
-- **Auto-cleanup** — navigate away from an empty note and it deletes itself.
-- **Cross-note search** — `Ctrl+F` searches every note, with context around each match; click a result to jump straight to it.
+- **Global hotkey** (default `Alt+A`, rebindable). Works over fullscreen apps. Dismissing returns focus to wherever you were.
+- **Up to 20 notes** in a carousel. `Ctrl+←` / `Ctrl+→`, two-finger swipe, or the hover table of contents.
+- **Auto-cleanup.** Navigate away from an empty note and it deletes itself.
+- **Cross-note search** with `Ctrl+F`, showing context around each match.
 
 ### Write
-- **Live markdown** — `#` and `##` headings, `-` bullets with 3 indent levels (Tab / Shift+Tab), `**bold**`, `*italic*`, and `` `inline code` `` all render as you type. Markers stay hidden; bold/italic reveal theirs only while your caret is inside.
-- **Checklists** — type `[]` for an interactive checkbox; Enter continues the list, Enter on an empty item exits it.
-- **Plain-text paste** — formatting from other apps is stripped on paste.
+- **Live markdown.** Headings, bullets with 3 indent levels, bold, italic, inline code. Markers stay hidden. Bold and italic show theirs only while your caret is inside.
+- **LaTeX math.** Wrap it in `$…$`, or `$$…$$` on its own line for a centered block. Click back in and your source returns exactly as typed.
+- **Code blocks** with syntax highlighting.
+- **Checklists.** Type `[]` for a checkbox. Enter continues the list, Enter on an empty item exits.
+- **Plain-text paste.** Formatting from other apps gets stripped.
 
 ### Focus
-- **Pomodoro timers, typed inline** — write `timer study` (55 min + 5 min break) or `timer read` (30 min) in any note and press Enter. A countdown appears in the footer; `timer pause` / `timer resume` / `timer stop` control it. When time's up the window reappears with a border pulse and a chime — even if it was hidden.
+- **Pomodoro timers, typed inline.** Write `timer study` (55 min, 5 min break) or `timer read` (30 min) and press Enter. `timer pause`, `timer resume`, `timer stop` control it. When time's up the window comes back with a pulse and a chime, even if it was hidden.
 
 ### Make it yours
-- **Light & dark themes** with a warm bone-and-charcoal palette, plus per-note color tints.
-- **9 window positions** (corners, center, halves, thirds) — each bindable to its own global hotkey — or just Ctrl+drag the window anywhere.
-- **Pin** to keep it on screen while you work from another window.
-- **Window transparency** (50–100%), background patterns, font size, launch-on-startup — all in a compact settings overlay.
-- **Note titles** for the few notes you keep around; titled notes ask before deleting.
+- Light and dark themes, plus per-note color tints.
+- 9 window positions, each bindable to its own hotkey. Or `Ctrl+drag` it anywhere.
+- Pin it to keep it visible while you work elsewhere.
+- Transparency, background patterns, font size, launch on startup.
 
 ## Keyboard shortcuts
 
@@ -50,20 +51,32 @@ Sticky notes apps want to be seen; note-taking apps want you to organize. Aside 
 | `Ctrl+Shift+L` | Toggle light / dark |
 | `Ctrl+drag` | Move window anywhere |
 
-## Tech
+## What leaves your machine
 
-Electron · SQLite (better-sqlite3, local single-file storage) · vanilla JS · Clash Grotesk
+Your notes live in one SQLite file in your user data folder. They never get uploaded. There are no accounts, no sync, no analytics, and no telemetry.
 
-Everything is stored locally. No accounts, no sync, no telemetry.
+The app does make one kind of network request: it asks GitHub whether a newer release exists, at launch and every 4 hours after, and downloads it automatically when there is one. That request tells GitHub your IP address, the same as visiting the releases page in a browser. It sends nothing about you or your notes. The code is in `src/main/main.js`.
 
-## Run it
+## Build it yourself
 
 ```bash
-git clone https://github.com/andresgumu/Aside.git
-cd Aside
+git clone https://github.com/andresgumu/aside-app.git
+cd aside-app
 npm install
-npm run rebuild   # rebuilds better-sqlite3 for Electron
+npm run rebuild   # rebuilds better-sqlite3 against Electron
 npm start
 ```
 
-Requires Windows 11 and Node.js.
+Needs Windows 11 and Node.js. `npm run dist` produces an installer in `release/`.
+
+## Tech
+
+Electron, SQLite via better-sqlite3, vanilla JS, KaTeX, Clash Grotesk.
+
+## Notes on this repo
+
+This is a filtered mirror of the private repo the app is developed in, with the marketing website removed. Commit history is real and preserved. Issues and pull requests are closed, but bug reports are very welcome at [the bug form](https://tally.so/r/44yveA).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
