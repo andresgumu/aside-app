@@ -10,7 +10,8 @@
     "dev": "electron . --dev",
     "rebuild": "electron-rebuild",
     "dist": "node esbuild.config.js && electron-builder --win --publish never",
-    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1"
+    "release": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release.ps1",
+    "sync:public": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/sync-public.ps1"
   },
   "author": "Andres Gumucio",
   "license": "MIT",
