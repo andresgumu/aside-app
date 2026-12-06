@@ -7,7 +7,9 @@
 # filter-repo is deterministic: the same commits and the same filter produce the
 # same hashes every time, so re-running this appends new commits and the push
 # fast-forwards. Only after changing the filter itself does the mirror need a
-# one-time force push: npm run sync:public -- -Force
+# one-time force push. Run the script directly (PowerShell eats the -- in
+# "npm run sync:public -- -Force"):
+#   powershell -ExecutionPolicy Bypass -File scripts/sync-public.ps1 -Force
 #
 # Requires: pip install git-filter-repo
 param([switch]$Force)
