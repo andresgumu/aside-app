@@ -1,82 +1,119 @@
-# Aside
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.svg">
+    <img src="docs/readme/logo-light.svg" alt="Aside" width="200">
+  </picture>
+</p>
 
-**A note window that stays out of your way. Windows 11.**
+<h3 align="center">Press Alt+A. Think. Dump. Vanish.</h3>
 
-[setaside.dev](https://setaside.dev) · [Download](https://github.com/andresgumu/aside-releases/releases/latest)
+<p align="center">
+  A note window for Windows 11. It slides up from the corner of your screen, even over fullscreen apps, and gives focus back when you hide it.
+</p>
 
-Press `Alt+A` anywhere and a small frameless window slides up from the corner, cursor already in the note. Type the thing. Press `Alt+A` again and you're back where you were, focus and all. No app to switch to, no file to name.
+<p align="center">
+  <a href="https://github.com/andresgumu/aside-releases/releases/latest"><b>Download for Windows</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://setaside.dev">setaside.dev</a>
+  &nbsp;·&nbsp;
+  <a href="https://tally.so/r/44yveA">Report a bug</a>
+</p>
 
-It's built for thoughts that don't deserve a document. The phone number mid-call. The task that shows up while you're deep in something else. Notes here are meant to be temporary: dump it, do it, delete it.
+<p align="center"><sub>Open beta · Windows 11 · about 80 MB · no account</sub></p>
 
-## This is the source for the app you can download
+<br>
 
-The installer on the [releases page](https://github.com/andresgumu/aside-releases/releases) is built from this repo. It isn't code-signed yet, so Windows SmartScreen will warn you the first time. If you'd rather not trust an unsigned binary, build it yourself from these files with the steps below.
+<p align="center">
+  <img src="docs/readme/demo.webp" alt="Aside sliding up over an open book, taking a few notes, and sliding away again" width="100%">
+</p>
 
-## Features
+<br>
 
-### Capture
-- **Global hotkey** (default `Alt+A`, rebindable). Works over fullscreen apps. Dismissing returns focus to wherever you were.
-- **Up to 20 notes** in a carousel. `Ctrl+←` / `Ctrl+→`, two-finger swipe, or the hover table of contents.
-- **Auto-cleanup.** Navigate away from an empty note and it deletes itself.
-- **Cross-note search** with `Ctrl+F`, showing context around each match.
+It's for the stuff that doesn't deserve a document. A phone number someone reads out mid-call. A task that shows up while you're deep in something else. A timer for a study session. Write it down, use it, delete it.
 
-### Write
-- **Live markdown.** Headings, bullets with 3 indent levels, bold, italic, inline code. Markers stay hidden. Bold and italic show theirs only while your caret is inside.
-- **LaTeX math.** Wrap it in `$…$`, or `$$…$$` on its own line for a centered block. Click back in and your source returns exactly as typed.
-- **Code blocks** with syntax highlighting.
-- **Checklists.** Type `[]` for a checkbox. Enter continues the list, Enter on an empty item exits.
-- **Plain-text paste.** Formatting from other apps gets stripped.
+## Write
 
-### Focus
-- **Pomodoro timers, typed inline.** Write `timer study` (55 min, 5 min break) or `timer read` (30 min) and press Enter. `timer pause`, `timer resume`, `timer stop` control it. When time's up the window comes back with a pulse and a chime, even if it was hidden.
+Markdown renders as you type. Headings, bullets three levels deep, numbered lists, bold, italic, strikethrough, inline code and checklists. The markers stay hidden, except bold and italic, which show theirs while your cursor is inside. Paste from anywhere and the formatting gets stripped.
 
-### Make it yours
-- Light and dark themes, plus per-note color tints.
-- 9 window positions, each bindable to its own hotkey. Or `Ctrl+drag` it anywhere.
-- Pin it to keep it visible while you work elsewhere.
-- Transparency, background patterns, font size, launch on startup.
+<p align="center">
+  <img src="docs/readme/note-markdown.png" alt="A note with headings, nested bullets, a numbered list and checkboxes" width="440">
+</p>
 
-## Keyboard shortcuts
+## Math and code
 
-| Shortcut | Action |
+Wrap math in `$…$`, or `$$…$$` on its own line for a centered block. Click back in and your source comes back exactly as you typed it. Code blocks get syntax highlighting for C, C++, Python, Verilog and SystemVerilog. `Ctrl+Shift+K` drops one in.
+
+<p align="center">
+  <img src="docs/readme/note-math.png" alt="A note with typeset equations and a highlighted SystemVerilog block" width="440">
+</p>
+
+## Timers
+
+Type `timer study` and press Enter for 55 minutes on and 5 off. `timer read` runs 30. `timer pause`, `timer resume` and `timer stop` do what they say. When time's up the window comes back with a pulse and a chime, even if you'd hidden it.
+
+<p align="center">
+  <img src="docs/readme/timer.webp" alt="A study timer counting down in an Aside note" width="100%">
+</p>
+
+## Many notes, one window
+
+Keep up to 20 notes. Flip between them with `Ctrl+←` / `Ctrl+→`, a two-finger swipe, or the list that shows when you hover. An empty note deletes itself when you leave it. `Ctrl+F` searches all of them and shows each match in context.
+
+<p align="center">
+  <img src="docs/readme/notes.webp" alt="Switching between several notes" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/readme/search.png" alt="Searching for dana across three notes" width="440">
+</p>
+
+## Make it yours
+
+Light or dark (`Ctrl+Shift+L`), a tint per note, transparency, background patterns and font size. Nine window positions, each with its own hotkey if you want, or hold `Ctrl` and drag it anywhere. `Alt+A` is just the default, rebind it to whatever you like.
+
+<p align="center">
+  <img src="docs/readme/settings.webp" alt="The settings panel" width="100%">
+</p>
+
+## Shortcuts
+
+| Keys | What it does |
 |---|---|
-| `Alt+A` | Show / hide window (rebindable) |
+| `Alt+A` | Show / hide |
 | `Ctrl+N` | New note |
 | `Ctrl+←` / `Ctrl+→` | Previous / next note |
 | `Ctrl+F` | Search all notes |
 | `Ctrl+B` / `Ctrl+I` | Bold / italic |
-| `Tab` / `Shift+Tab` | Indent / outdent bullet |
-| `Ctrl+Shift+D` | Delete current note |
-| `Ctrl+Shift+P` | Pin / unpin window |
-| `Ctrl+Shift+L` | Toggle light / dark |
-| `Ctrl+drag` | Move window anywhere |
+| `Tab` / `Shift+Tab` | Indent / outdent |
+| `Ctrl+Shift+K` | Code block |
+| `Ctrl+Shift+D` | Delete note |
+| `Ctrl+Shift+P` | Pin window |
+| `Ctrl+Shift+L` | Light / dark |
 
-## What leaves your machine
+## Your notes stay on your PC
 
-Your notes live in one SQLite file in your user data folder. They never get uploaded. There are no accounts, no sync, no analytics, and no telemetry.
+They live in one SQLite file in your user data folder and never get uploaded. No account, no sync, no analytics.
 
-The app does make one kind of network request: it asks GitHub whether a newer release exists, at launch and every 4 hours after, and downloads it automatically when there is one. That request tells GitHub your IP address, the same as visiting the releases page in a browser. It sends nothing about you or your notes. The code is in `src/main/main.js`.
+The app makes one kind of network request: at launch and every 4 hours it asks GitHub if there's a newer release, and downloads it if there is. GitHub sees your IP address, same as visiting the releases page. Nothing about you or your notes is sent. The code is in `src/main/main.js`.
 
-## Build it yourself
+## Installing
+
+Grab the installer from the [releases page](https://github.com/andresgumu/aside-releases/releases/latest). It isn't code-signed yet, so Windows will show "Windows protected your PC" the first time. Click **More info**, then **Run anyway**. If you'd rather not run an unsigned installer, build it yourself:
 
 ```bash
 git clone https://github.com/andresgumu/aside-app.git
 cd aside-app
 npm install
-npm run rebuild   # rebuilds better-sqlite3 against Electron
+npm run rebuild   # rebuilds better-sqlite3 for Electron
 npm start
 ```
 
-Needs Windows 11 and Node.js. `npm run dist` produces an installer in `release/`.
+You need Windows 11 and Node.js. `npm run dist` builds an installer into `release/`.
 
-## Tech
+Built with Electron, SQLite (better-sqlite3), plain JavaScript, KaTeX and Clash Grotesk.
 
-Electron, SQLite via better-sqlite3, vanilla JS, KaTeX, Clash Grotesk.
+## About this repo
 
-## Notes on this repo
+This is a copy of the private repo I build Aside in, minus the website. The commit history is real. Issues and pull requests are off, but bug reports are very welcome through [the bug form](https://tally.so/r/44yveA).
 
-This is a filtered mirror of the private repo the app is developed in, with the marketing website removed. Commit history is real and preserved. Issues and pull requests are closed, but bug reports are very welcome at [the bug form](https://tally.so/r/44yveA).
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+MIT licensed. See [LICENSE](LICENSE).
