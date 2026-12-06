@@ -1,7 +1,8 @@
 # Publishes the app source to the public mirror at andresgumu/aside-app.
-# Every commit is rewritten to drop the website (site/) and the AI agent files
-# (CLAUDE.md, AGENTS.md, SETTINGS-UI.md, .claude/), and every author and
-# committer email is replaced with the GitHub noreply address.
+# Every commit is rewritten to drop the website (site/), AI agent files, dead
+# files, and an old start.bat that was really a Windows shortcut (it embeds the
+# machine name and local paths). Every author and committer email is replaced
+# with the GitHub noreply address.
 # Usage: npm run sync:public
 #
 # filter-repo is deterministic: the same commits and the same filter produce the
@@ -19,7 +20,9 @@ Set-Location $root
 
 $publicName  = 'Andres Gumucio'
 $publicEmail = '164447995+andresgumu@users.noreply.github.com'
-$privatePaths = 'site/', '.claude/', 'CLAUDE.md', 'AGENTS.md', 'SETTINGS-UI.md'
+$privatePaths = 'site/', '.claude/', 'CLAUDE.md', 'AGENTS.md', 'SETTINGS-UI.md',
+                'Uncodixfy.md', '.cursorignore', '.geminiignore',
+                'old_index.html', 'old_styles.css', 'start.bat'
 
 if (git status --porcelain) {
   throw 'working tree is dirty - commit before syncing'
