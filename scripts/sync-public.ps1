@@ -1,6 +1,6 @@
 # Publishes the app source to the public mirror at andresgumu/aside-app.
 # Every commit is rewritten to drop the website (site/), AI agent files, dead
-# files, and an old start.bat that was really a Windows shortcut (it embeds the
+# files, and an old start.bat and its Windows shortcut (the .lnk embeds the
 # machine name and local paths). Every author and committer email is replaced
 # with the GitHub noreply address.
 # Usage: npm run sync:public
@@ -22,7 +22,7 @@ $publicName  = 'Andres Gumucio'
 $publicEmail = '164447995+andresgumu@users.noreply.github.com'
 $privatePaths = 'site/', '.claude/', 'CLAUDE.md', 'AGENTS.md', 'SETTINGS-UI.md',
                 'Uncodixfy.md', '.cursorignore', '.geminiignore',
-                'old_index.html', 'old_styles.css', 'start.bat'
+                'old_index.html', 'old_styles.css', 'start.bat', 'start.bat - Shortcut.lnk'
 
 if (git status --porcelain) {
   throw 'working tree is dirty - commit before syncing'
